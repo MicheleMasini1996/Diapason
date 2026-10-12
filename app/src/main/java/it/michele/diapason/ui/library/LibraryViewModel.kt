@@ -29,14 +29,30 @@ import java.text.Collator
 import java.util.Locale
 
 enum class SortOrder(val label: String) {
-    RECENT("Esercitati di recente"),
-    ADDED("Aggiunti di recente"),
-    TITLE("Titolo"),
+    RECENT("Recenti"),
+    TITLE("A–Z"),
+    ADDED("Aggiunti"),
 }
+
+/** Quick filters of the song list. */
+enum class SongFilter(val label: String) {
+    LOOPS("Con loop"),
+    TAKES("Con registrazioni"),
+    STEMS("Voce separata"),
+}
+
+enum class LibrarySection { SONGS, FOLDERS }
 
 data class ImportProgress(val done: Int, val total: Int, val failed: Int)
 
-/** Library list + the open song's page. Playback itself lives in [PlayerEngine]. */
+/** A short notice at the bottom of the screen, optionally with a button. */
+data class LibraryMessage(
+    val text: String,
+    val putInFolder: List<String> = emptyList(),
+    val undo: (() -> Unit)? = null,
+)
+
+/** Library list, folders and the open song's page. Playback itself lives in [PlayerEngine]. */
 class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : AndroidViewModel(app) {
 
     val repository = LibraryRepository.get(app)
@@ -47,27 +63,35 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
     val library: StateFlow<Library> = repository.library
     val loaded: StateFlow<Boolean> = repository.loaded
 
-    /** The song whose page is open (null = the list is shown). */
+    /** The song whose page is open (null = a list is shown). */
     val openSongId: StateFlow<String?> = saved.getStateFlow(KEY_OPEN, null)
+    /** The folder whose page is open. */
     val folderId: StateFlow<String?> = saved.getStateFlow(KEY_FOLDER, null)
+    val section: StateFlow<LibrarySection> = saved.getStateFlow(KEY_SECTION, LibrarySection.SONGS)
     val sortOrder: StateFlow<SortOrder> = saved.getStateFlow(KEY_SORT, SortOrder.RECENT)
 
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
 
+    private val _filters = MutableStateFlow<Set<SongFilter>>(emptySet())
+    val filters: StateFlow<Set<SongFilter>> = _filters.asStateFlow()
+
+    /** Songs selected with a long press (bulk actions). */
+    private val _selection = MutableStateFlow<Set<String>>(emptySet())
+    val selection: StateFlow<Set<String>> = _selection.asStateFlow()
+
     private val _import = MutableStateFlow<ImportProgress?>(null)
     val importProgress: StateFlow<ImportProgress?> = _import.asStateFlow()
 
-    private val _message = MutableStateFlow<String?>(null)
-    val message: StateFlow<String?> = _message.asStateFlow()
+    private val _message = MutableStateFlow<LibraryMessage?>(null)
+    val message: StateFlow<LibraryMessage?> = _message.asStateFlow()
 
-    private val collator = Collator.getInstance(Locale.ITALIAN).apply { strength = Collator.PRIMARY }
+    private val collator = Collator.getInstance(Locale.getDefault()).apply { strength = Collator.PRIMARY }
 
-    /** Songs shown in the list, after folder, search and sort. */
+    /** All songs after search, filters and sort. */
     val visibleSongs: StateFlow<List<Song>> =
-        combine(library, folderId, sortOrder, query) { lib, folder, sort, q ->
-            val folderObj = lib.folders.firstOrNull { it.id == folder }
-            var songs = if (folderObj != null) folderObj.songIds.mapNotNull { lib.song(it) } else lib.songs
+        combine(library, sortOrder, query, filters) { lib, sort, q, f ->
+            var songs = lib.songs
             if (q.isNotBlank()) {
                 val needle = q.trim().lowercase()
                 songs = songs.filter {
@@ -75,23 +99,32 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
                         it.notes.lowercase().contains(needle)
                 }
             }
-            // Inside a folder the user's order is the order (it is a setlist).
-            if (folderObj == null) {
-                songs = when (sort) {
-                    SortOrder.RECENT -> songs.sortedWith(compareByDescending<Song> { it.lastPlayedAt }.thenByDescending { it.addedAt })
-                    SortOrder.ADDED -> songs.sortedByDescending { it.addedAt }
-                    SortOrder.TITLE -> songs.sortedWith { a, b -> collator.compare(a.title, b.title) }
-                }
+            if (SongFilter.LOOPS in f) songs = songs.filter { it.loops.isNotEmpty() }
+            if (SongFilter.TAKES in f) songs = songs.filter { it.takes.isNotEmpty() }
+            if (SongFilter.STEMS in f) songs = songs.filter { it.stemsFileName != null }
+            when (sort) {
+                SortOrder.RECENT -> songs.sortedWith(compareByDescending<Song> { it.lastPlayedAt }.thenByDescending { it.addedAt })
+                SortOrder.ADDED -> songs.sortedByDescending { it.addedAt }
+                SortOrder.TITLE -> songs.sortedWith { a, b -> collator.compare(a.title, b.title) }
             }
-            songs
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun setQuery(q: String) {
         _query.value = q
     }
 
-    fun selectFolder(id: String?) {
+    fun toggleFilter(filter: SongFilter) {
+        _filters.value = if (filter in _filters.value) _filters.value - filter else _filters.value + filter
+    }
+
+    fun setSection(value: LibrarySection) {
+        saved[KEY_SECTION] = value
+        clearSelection()
+    }
+
+    fun openFolder(id: String?) {
         saved[KEY_FOLDER] = id
+        clearSelection()
     }
 
     fun setSort(order: SortOrder) {
@@ -100,6 +133,39 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
 
     fun consumeMessage() {
         _message.value = null
+    }
+
+    // --- selection ---
+
+    fun toggleSelection(song: Song) {
+        _selection.value = if (song.id in _selection.value) _selection.value - song.id else _selection.value + song.id
+    }
+
+    fun clearSelection() {
+        _selection.value = emptySet()
+    }
+
+    fun deleteSelection() {
+        val ids = _selection.value
+        clearSelection()
+        viewModelScope.launch {
+            if (engine.state.value.songId in ids) engine.close()
+            ids.forEach { repository.deleteSong(it) }
+            _message.value = LibraryMessage(if (ids.size == 1) "1 brano eliminato." else "${ids.size} brani eliminati.")
+        }
+    }
+
+    /** Adds [songIds] to the chosen folders (from the selection or after an import). */
+    fun addToFolders(songIds: Collection<String>, folderIds: Set<String>) {
+        viewModelScope.launch {
+            folderIds.forEach { repository.addSongsToFolder(it, songIds) }
+            if (folderIds.isNotEmpty()) _message.value = LibraryMessage("Aggiunti alla cartella.")
+        }
+        clearSelection()
+    }
+
+    fun setFolderOrder(folderId: String, songIds: List<String>) {
+        viewModelScope.launch { repository.setFolderOrder(folderId, songIds) }
     }
 
     // --- songs ---
@@ -123,18 +189,24 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
             previous?.join()
             var failed = 0
             var last: Song? = null
+            val added = ArrayList<String>()
             val folder = folderId.value
             uris.forEachIndexed { i, uri ->
                 _import.value = ImportProgress(i, uris.size, failed)
                 val song = repository.importAudio(uri, folder)
-                if (song == null) failed++ else last = song
+                if (song == null) failed++ else {
+                    last = song
+                    added.add(song.id)
+                }
             }
             _import.value = null
             when {
-                failed > 0 -> _message.value =
-                    if (failed == uris.size) "Non sono riuscito a leggere il file." else "$failed file non importati."
-                uris.size == 1 -> last?.let { openSong(it) }
-                else -> _message.value = "${uris.size} brani aggiunti."
+                failed > 0 -> _message.value = LibraryMessage(
+                    if (failed == uris.size) "Non sono riuscito a leggere il file." else "$failed file non importati.",
+                )
+                uris.size == 1 && folder == null -> last?.let { openSong(it) }
+                folder != null -> _message.value = LibraryMessage("${added.size} brani aggiunti alla cartella.")
+                else -> _message.value = LibraryMessage("${added.size} brani aggiunti.", putInFolder = added)
             }
         }
     }
@@ -165,8 +237,18 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
     fun createFolder(name: String, thenAddSong: Song? = null) {
         viewModelScope.launch {
             val id = repository.createFolder(name)
-            if (thenAddSong != null) repository.setSongInFolder(id, thenAddSong.id, true) else selectFolder(id)
+            if (thenAddSong != null) repository.setSongInFolder(id, thenAddSong.id, true) else openFolder(id)
         }
+    }
+
+    /** New folder that already contains [songIds] (from a selection or an import). */
+    fun createFolderWith(name: String, songIds: List<String>) {
+        viewModelScope.launch {
+            val id = repository.createFolder(name)
+            repository.addSongsToFolder(id, songIds)
+            _message.value = LibraryMessage("Cartella \"${name.trim()}\" creata.")
+        }
+        clearSelection()
     }
 
     fun renameFolder(id: String, name: String) {
@@ -175,7 +257,7 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
 
     fun deleteFolder(id: String) {
         viewModelScope.launch {
-            if (folderId.value == id) selectFolder(null)
+            if (folderId.value == id) openFolder(null)
             repository.deleteFolder(id)
         }
     }
@@ -187,16 +269,17 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
     }
 
     fun removeFromFolder(folderId: String, song: Song) {
+        val folder = library.value.folders.firstOrNull { it.id == folderId } ?: return
+        val before = folder.songIds
         viewModelScope.launch {
             repository.setSongInFolder(folderId, song.id, false)
+            _message.value = LibraryMessage(
+                "\"${song.title}\" tolto da \"${folder.name}\".",
+                undo = { viewModelScope.launch { repository.restoreFolder(folderId, before) } },
+            )
         }
     }
 
-    fun move(folderId: String, song: Song, delta: Int) {
-        viewModelScope.launch {
-            repository.moveInFolder(folderId, song.id, delta)
-        }
-    }
 
     // --- loops ---
 
@@ -271,5 +354,6 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
         const val KEY_OPEN = "open_song"
         const val KEY_FOLDER = "folder"
         const val KEY_SORT = "sort"
+        const val KEY_SECTION = "section"
     }
 }

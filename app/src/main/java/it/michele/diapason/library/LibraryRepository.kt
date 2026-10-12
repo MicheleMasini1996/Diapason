@@ -217,15 +217,17 @@ class LibraryRepository private constructor(context: Context) {
         }
     }
 
-    /** Moves a song one place up (-1) or down (+1) inside a folder. */
-    suspend fun moveInFolder(folderId: String, songId: String, delta: Int) = editFolder(folderId) { f ->
-        val list = f.songIds.toMutableList()
-        val from = list.indexOf(songId)
-        val to = from + delta
-        if (from < 0 || to !in list.indices) return@editFolder f
-        list.removeAt(from)
-        list.add(to, songId)
-        f.copy(songIds = list)
+    /** Adds several songs at the end of a folder (songs already in it keep their place). */
+    suspend fun addSongsToFolder(folderId: String, songIds: Collection<String>) = editFolder(folderId) { f ->
+        f.copy(songIds = f.songIds + songIds.filterNot { it in f.songIds })
+    }
+
+    /** Puts back an earlier list of songs (undo of a removal). */
+    suspend fun restoreFolder(folderId: String, songIds: List<String>) = editFolder(folderId) { it.copy(songIds = songIds) }
+
+    /** Saves a new order for a folder (after the user dragged songs around). */
+    suspend fun setFolderOrder(folderId: String, songIds: List<String>) = editFolder(folderId) { f ->
+        if (songIds.toSet() == f.songIds.toSet()) f.copy(songIds = songIds) else f
     }
 
     private suspend fun editFolder(id: String, transform: (Folder) -> Folder) = edit { lib ->
