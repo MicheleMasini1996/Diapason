@@ -1,7 +1,6 @@
 package it.michele.diapason.ui.voice
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,32 +14,32 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.StopCircle
-import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -48,71 +47,144 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import it.michele.diapason.audio.pitch.NoteFormat
 import it.michele.diapason.audio.pitch.NoteMath
+import it.michele.diapason.ui.components.ConfirmDialog
 import it.michele.diapason.ui.components.KeepScreenOn
 import it.michele.diapason.ui.components.MicPermissionGate
+import it.michele.diapason.ui.components.NoteLanesGraph
 import it.michele.diapason.ui.components.ScreenHeader
 import it.michele.diapason.ui.components.rememberAppSettings
 import it.michele.diapason.ui.theme.Palette
 import it.michele.diapason.ui.tuner.formatCents
 import it.michele.diapason.ui.tuner.intonationOf
+import kotlinx.coroutines.delay
 import kotlin.math.abs
-import kotlin.math.ceil
-import kotlin.math.floor
-import kotlin.math.roundToInt
 
+/**
+ * The Voice tab: see the note you sing, record yourself, and play your recordings back with
+ * their notes. One microphone stream feeds the graph, the meter and the recording.
+ */
 @Composable
 fun VoiceScreen(onOpenSettings: () -> Unit) {
-    val vm: VoiceViewModel = viewModel()
-    val settings by rememberAppSettings()
-    Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Voce", onOpenSettings)
-        MicPermissionGate(
-            "Per mostrarti la nota che canti, l'app ascolta la tua voce con il microfono. Niente viene registrato o inviato.",
-        ) {
-            VoiceContent(vm, settings.noteFormat, settings.voiceToleranceCents, settings.keepScreenOn)
+    val voice: VoiceViewModel = viewModel()
+    val recordings: RecordingsViewModel = viewModel()
+    val page by recordings.page.collectAsStateWithLifecycle()
+    val message by recordings.message.collectAsStateWithLifecycle()
+
+    BackHandler(enabled = page != VoicePage.Live) {
+        if (page is VoicePage.Player) recordings.showList() else recordings.showLive()
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        when (val p = page) {
+            VoicePage.Live -> LivePage(voice, recordings, onOpenSettings)
+            VoicePage.List -> RecordingsListPage(recordings)
+            is VoicePage.Player -> RecordingPlayerPage(recordings, p.recordingId)
+        }
+        message?.let { text ->
+            LaunchedEffect(text) {
+                delay(3_500)
+                recordings.consumeMessage()
+            }
+            Snackbar(Modifier.align(Alignment.BottomCenter).padding(16.dp)) { Text(text) }
         }
     }
 }
 
 @Composable
-private fun VoiceContent(vm: VoiceViewModel, format: NoteFormat, tolerance: Int, keepScreenOn: Boolean) {
-    val state by vm.state.collectAsStateWithLifecycle()
-    val tonePlaying by vm.tonePlaying.collectAsStateWithLifecycle()
-    KeepScreenOn(keepScreenOn)
+private fun LivePage(voice: VoiceViewModel, recordings: RecordingsViewModel, onOpenSettings: () -> Unit) {
+    val list by recordings.recordings.collectAsStateWithLifecycle()
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader("Voce", onOpenSettings) {
+            TextButton(onClick = recordings::showList) {
+                Icon(Icons.Outlined.LibraryMusic, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Registrazioni (${list.size})")
+            }
+        }
+        MicPermissionGate(
+            "Per mostrarti la nota che canti e per registrarti serve il microfono. " +
+                "Niente viene inviato: le registrazioni restano sul telefono.",
+        ) {
+            LiveContent(voice, recordings)
+        }
+    }
+}
+
+@Composable
+private fun LiveContent(voice: VoiceViewModel, recordings: RecordingsViewModel) {
+    val state by voice.state.collectAsStateWithLifecycle()
+    val recorder by recordings.state.collectAsStateWithLifecycle()
+    val tonePlaying by voice.tonePlaying.collectAsStateWithLifecycle()
+    val settings by rememberAppSettings()
+    var confirmDiscard by remember { mutableStateOf(false) }
+    // Long recordings can run with the screen off; while just singing, keep it on if asked.
+    KeepScreenOn(settings.keepScreenOn && !recorder.recording)
     LifecycleResumeEffect(Unit) {
-        vm.startListening()
-        onPauseOrDispose { vm.stopListening() }
+        voice.startListening()
+        onPauseOrDispose { voice.stopListening() }
     }
 
+    // One tick per display frame for the meter and the timer (only they read it).
+    val frameState = remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) {
+        while (true) withFrameNanos { frameState.longValue = it }
+    }
+    val frame = { frameState.longValue }
+    val history = voice.history
+
     Column(Modifier.fillMaxSize()) {
-        CurrentNote(state, format, tolerance)
-        PitchGraph(
-            history = vm.history,
+        CurrentNote(state, settings.noteFormat, settings.voiceToleranceCents)
+        NoteLanesGraph(
+            curve = history.curve,
+            window = {
+                history.version.longValue // redraw on every new reading
+                val newest = history.newestSeconds()
+                (newest - WINDOW_SECONDS)..newest
+            },
+            centerHint = history::recentMedian,
+            format = settings.noteFormat,
+            tolerance = settings.voiceToleranceCents,
             target = state.target,
-            format = format,
-            tolerance = tolerance,
-            onPickNote = vm::setTarget,
+            onPickNote = voice::setTarget,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp),
         )
+        LevelBar(
+            peak = { maxOf(recordings.engine.meter.peakLeft, recordings.engine.meter.peakRight) },
+            frame = frame,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        )
         TargetBar(
             target = state.target,
             current = state.note,
-            format = format,
+            format = settings.noteFormat,
             tonePlaying = tonePlaying,
-            onTarget = vm::setTarget,
-            onPlay = vm::playTarget,
+            onTarget = voice::setTarget,
+            onPlay = voice::playTarget,
         )
-        RangeBar(state, format, vm::resetRange)
-        if (state.micError) {
-            Text(
-                "Il microfono non è disponibile: forse lo sta usando un'altra app.",
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(16.dp),
-            )
-        }
+        RecorderBar(
+            vm = recordings,
+            state = recorder,
+            frame = frame,
+            formatLabel = settings.recordingFormat.label,
+            onDiscard = { confirmDiscard = true },
+        )
+        RangeBar(state, settings.noteFormat, voice::resetRange)
+    }
+
+    if (confirmDiscard) {
+        ConfirmDialog(
+            title = "Scartare la registrazione?",
+            message = "Quello che hai registrato finora verrà eliminato.",
+            confirmText = "Scarta",
+            onDismiss = { confirmDiscard = false },
+            onConfirm = {
+                recordings.discard()
+                confirmDiscard = false
+            },
+        )
     }
 }
 
@@ -124,14 +196,14 @@ private fun CurrentNote(state: VoiceUiState, format: NoteFormat, tolerance: Int)
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .height(96.dp)
+            .height(84.dp)
             .padding(horizontal = 20.dp),
     ) {
         if (note != null) {
             val label = NoteMath.label(note, format)
             Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.alpha(0.3f + 0.7f * state.alpha)) {
-                Text(label.name, fontSize = 64.sp, fontWeight = FontWeight.Light, color = color)
-                Text("${label.octave}", fontSize = 26.sp, color = color, modifier = Modifier.padding(bottom = 12.dp, start = 2.dp))
+                Text(label.name, fontSize = 60.sp, fontWeight = FontWeight.Light, color = color)
+                Text("${label.octave}", fontSize = 24.sp, color = color, modifier = Modifier.padding(bottom = 12.dp, start = 2.dp))
             }
             Spacer(Modifier.weight(1f))
             Column(horizontalAlignment = Alignment.End) {
@@ -152,123 +224,6 @@ private fun CurrentNote(state: VoiceUiState, format: NoteFormat, tolerance: Int)
     }
 }
 
-/** Keeps the vertical position of the graph between frames, so it can glide instead of jump. */
-private class GraphCamera {
-    var center = Float.NaN
-}
-
-/**
- * Piano-roll graph: one horizontal lane per semitone, the voice as a line moving right to left.
- * It redraws on every new reading, but only the drawing runs again (no recomposition).
- */
-@Composable
-private fun PitchGraph(
-    history: PitchHistory,
-    target: Int?,
-    format: NoteFormat,
-    tolerance: Int,
-    onPickNote: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val measurer = rememberTextMeasurer(cacheSize = 64)
-    val camera = remember { GraphCamera() }
-    val labelStyle = TextStyle(fontSize = 11.sp, color = Palette.TextDim)
-    val labelStyleC = TextStyle(fontSize = 11.sp, color = Palette.Text, fontWeight = FontWeight.Bold)
-
-    Canvas(
-        // Lanes just outside the visible range are drawn too (for smooth scrolling): clip them.
-        modifier.clipToBounds().pointerInput(Unit) {
-            detectTapGestures { pos ->
-                val center = camera.center.takeIf { !it.isNaN() } ?: return@detectTapGestures
-                val laneH = size.height / SPAN
-                val midi = (center - SPAN / 2 + (size.height - pos.y) / laneH).roundToInt()
-                onPickNote(midi)
-            }
-        },
-    ) {
-        history.version.longValue // read the state: redraw on every new reading
-        val w = size.width
-        val h = size.height
-        val labelW = 48.dp.toPx()
-
-        // Where to look: around the recent singing, else around the target, else middle C.
-        val recent = recentMedian(history)
-        val wanted = recent ?: target?.toFloat() ?: camera.center.takeIf { !it.isNaN() } ?: 60f
-        camera.center = if (camera.center.isNaN()) wanted else camera.center + (wanted - camera.center) * 0.08f
-        val bottom = camera.center - SPAN / 2
-        val laneH = h / SPAN
-        fun y(midi: Float) = h - (midi - bottom) * laneH
-
-        // Lanes.
-        for (m in floor(bottom).toInt() - 1..ceil(bottom + SPAN).toInt() + 1) {
-            val top = y(m + 0.5f)
-            val laneColor = when {
-                m == target -> Palette.Primary.copy(alpha = 0.28f)
-                NoteMath.isBlackKey(m) -> Palette.Background
-                else -> Palette.Surface
-            }
-            drawRect(laneColor, topLeft = Offset(labelW, top), size = Size(w - labelW, laneH))
-            drawLine(Palette.Outline.copy(alpha = 0.5f), Offset(labelW, top), Offset(w, top), strokeWidth = 1f)
-            val label = NoteMath.label(m, format)
-            val isC = Math.floorMod(m, 12) == 0
-            val text = if (isC || m == target) "${label.name}${label.octave}" else label.name
-            val layout = measurer.measure(text, if (isC || m == target) labelStyleC else labelStyle)
-            val ty = y(m.toFloat()) - layout.size.height / 2f
-            if (ty > -layout.size.height && ty < h) drawText(layout, topLeft = Offset(4.dp.toPx(), ty))
-        }
-
-        // The voice: newest reading at the right edge.
-        val count = history.size
-        if (count < 2) return@Canvas
-        val newest = history.times[history.indexOf(count - 1)]
-        val plotW = w - labelW
-        var prevX = Float.NaN
-        var prevY = Float.NaN
-        var prevMidi = Float.NaN
-        for (i in 0 until count) {
-            val idx = history.indexOf(i)
-            val age = (newest - history.times[idx]) / WINDOW_NANOS
-            if (age > 1f) continue
-            val midi = history.midis[idx]
-            val x = labelW + (1f - age) * plotW
-            if (midi.isNaN()) {
-                prevMidi = Float.NaN
-                continue
-            }
-            val py = y(midi)
-            val cents = (midi - midi.roundToInt()) * 100.0
-            val color = intonationOf(cents, tolerance).color
-            // Join consecutive points, but not across a leap (that would draw a fake glide).
-            if (!prevMidi.isNaN() && abs(midi - prevMidi) < 1.5f) {
-                drawLine(color, Offset(prevX, prevY), Offset(x, py), strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
-            } else {
-                drawCircle(color, radius = 2.dp.toPx(), center = Offset(x, py))
-            }
-            prevX = x
-            prevY = py
-            prevMidi = midi
-        }
-        if (!prevMidi.isNaN()) drawCircle(Palette.Text, radius = 6.dp.toPx(), center = Offset(prevX, prevY))
-    }
-}
-
-/** Median pitch of the last ~1.5 s of singing, or null if there was none. */
-private fun recentMedian(history: PitchHistory): Float? {
-    val size = history.size
-    if (size == 0) return null
-    val newest = history.times[history.indexOf(size - 1)]
-    val values = ArrayList<Float>(160)
-    for (i in size - 1 downTo 0) {
-        val idx = history.indexOf(i)
-        if (newest - history.times[idx] > 1_500_000_000L) break
-        val m = history.midis[idx]
-        if (!m.isNaN()) values.add(m)
-    }
-    if (values.size < 10) return null
-    values.sort()
-    return values[values.size / 2]
-}
-
 @Composable
 private fun TargetBar(
     target: Int?,
@@ -283,9 +238,9 @@ private fun TargetBar(
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)) {
             if (target == null) {
                 Text(
                     "Tocca una riga del grafico per scegliere la nota da cantare",
@@ -302,7 +257,7 @@ private fun TargetBar(
                     "${label.name}${label.octave}",
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.width(72.dp),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    textAlign = TextAlign.Center,
                 )
                 IconButton(onClick = { onTarget(target + 1) }) { Icon(Icons.Outlined.Add, contentDescription = "Semitono sopra") }
                 IconButton(onClick = onPlay) {
@@ -325,7 +280,7 @@ private fun RangeBar(state: VoiceUiState, format: NoteFormat, onReset: () -> Uni
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 24.dp, end = 12.dp, bottom = 4.dp),
+            .padding(start = 24.dp, end = 12.dp, bottom = 2.dp),
     ) {
         val low = state.lowest
         val high = state.highest
@@ -340,13 +295,8 @@ private fun RangeBar(state: VoiceUiState, format: NoteFormat, onReset: () -> Uni
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (low != null) {
-            Box(Modifier.size(width = 72.dp, height = 40.dp), contentAlignment = Alignment.Center) {
-                TextButton(onClick = onReset) { Text("Azzera") }
-            }
-        }
+        if (low != null) TextButton(onClick = onReset) { Text("Azzera") }
     }
 }
 
-private const val SPAN = 14f
-private const val WINDOW_NANOS = 8_000_000_000f
+private const val WINDOW_SECONDS = 8.0

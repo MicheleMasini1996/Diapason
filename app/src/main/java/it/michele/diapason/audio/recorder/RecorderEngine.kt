@@ -14,13 +14,21 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import it.michele.diapason.audio.mic.PitchReading
+import it.michele.diapason.audio.mic.PitchTrack
+import it.michele.diapason.audio.mic.StreamingPitchAnalyzer
+import it.michele.diapason.audio.pitch.PitchResult
 import it.michele.diapason.data.appDataStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
@@ -97,6 +105,11 @@ class RecorderEngine private constructor(context: Context) {
     val meter = LevelMeter()
     val waveform = LiveWaveform()
 
+    private val _pitch = MutableSharedFlow<PitchReading>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Pitch of the input (≈ 94 readings per second) while the microphone is open: one source for all screens. */
+    val pitch: SharedFlow<PitchReading> = _pitch.asSharedFlow()
+
     private val _gain = MutableStateFlow(0f)
 
     /** Digital input gain in dB (0..24), applied before metering and recording. */
@@ -112,6 +125,10 @@ class RecorderEngine private constructor(context: Context) {
     private var writer: AudioFileWriter? = null // guarded by lock
     private var writerFile: File? = null // guarded by lock
     private var finishCallback: ((RecordingResult) -> Unit)? = null // guarded by lock
+    // Notes sung during the recording, one value per pitch hop (guarded by lock).
+    private var trackValues = FloatArray(4096)
+    private var trackCount = 0
+    private var trackHopSeconds = 0.0
     private var monitorRequested = false // guarded by lock
 
     @Volatile private var recordedFrames = 0L
@@ -195,6 +212,8 @@ class RecorderEngine private constructor(context: Context) {
                 }
                 writerFile = file
                 finishCallback = onFinished
+                trackCount = 0
+                trackHopSeconds = PitchTrack.hopFor(t.sampleRate).toDouble() / t.sampleRate
                 recordedFrames = 0
                 waveform.clear()
                 writer == null
@@ -223,13 +242,15 @@ class RecorderEngine private constructor(context: Context) {
             writerFile = null
             val callback = finishCallback
             finishCallback = null
-            Stop(w, file, t?.sampleRate ?: 0, t?.channels ?: 0, if (!monitorRequested) detachThread() else null, callback)
+            val track = PitchTrack(trackHopSeconds, trackValues.copyOf(trackCount))
+            Stop(w, file, t?.sampleRate ?: 0, t?.channels ?: 0, if (!monitorRequested) detachThread() else null, callback, track)
         }
         stop.thread?.shutdown()
         val (w, file, rate, channels) = stop
         val durationMs = if (rate > 0) recordedFrames * 1000 / rate else 0
         try {
             w.close()
+            stop.track.save(PitchTrack.fileFor(file))
         } catch (e: Exception) {
             Log.e(TAG, "Cannot finish $file", e)
         }
@@ -271,6 +292,16 @@ class RecorderEngine private constructor(context: Context) {
         val t = thread ?: return null
         thread = null
         return t
+    }
+
+    /** Called by the audio thread with each pitch reading of the input. */
+    private fun onPitch(result: PitchResult) {
+        _pitch.tryEmit(PitchReading(result.frequency, result.clarity, result.levelDb, System.nanoTime()))
+        synchronized(lock) {
+            if (writer == null || _state.value.paused) return
+            if (trackCount == trackValues.size) trackValues = trackValues.copyOf(trackValues.size * 2)
+            trackValues[trackCount++] = if (StreamingPitchAnalyzer.isVoiced(result)) result.frequency.toFloat() else Float.NaN
+        }
     }
 
     /** Called by the audio thread for every block it reads (gain already applied). */
@@ -345,6 +376,8 @@ class RecorderEngine private constructor(context: Context) {
             // ~20 ms blocks: smooth meters, small enough to stop quickly.
             val frames = sampleRate / 50
             val buffer = FloatArray(frames * channels)
+            val analyzer = StreamingPitchAnalyzer(sampleRate, hop = PitchTrack.hopFor(sampleRate))
+            val pitchCallback: (PitchResult) -> Unit = ::onPitch
             try {
                 record.startRecording()
                 // The actual route is known only once recording has started.
@@ -361,6 +394,7 @@ class RecorderEngine private constructor(context: Context) {
                     val gain = 10f.pow(gainDb / 20f)
                     if (gain != 1f) for (i in buffer.indices) buffer[i] *= gain
                     onBlock(buffer, frames, channels)
+                    analyzer.push(buffer, frames, channels, pitchCallback)
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Capture stopped", e)
@@ -430,6 +464,7 @@ class RecorderEngine private constructor(context: Context) {
         val channels: Int,
         val thread: CaptureThread?,
         val callback: ((RecordingResult) -> Unit)?,
+        val track: PitchTrack,
     )
 
     companion object {

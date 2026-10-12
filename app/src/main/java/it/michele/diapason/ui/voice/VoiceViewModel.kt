@@ -4,20 +4,19 @@ import android.app.Application
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import it.michele.diapason.audio.mic.MicPitchSource
 import it.michele.diapason.audio.mic.PitchReading
 import it.michele.diapason.audio.mic.PitchStabilizer
 import it.michele.diapason.audio.pitch.NoteMath
+import it.michele.diapason.audio.recorder.RecorderEngine
 import it.michele.diapason.audio.tone.TonePlayer
+import it.michele.diapason.ui.components.PitchCurve
 import it.michele.diapason.data.AppSettings
 import it.michele.diapason.data.SettingsRepository
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -32,7 +31,6 @@ data class VoiceUiState(
     val highest: Int? = null,
     /** Note the user wants to sing, highlighted on the graph. */
     val target: Int? = null,
-    val micError: Boolean = false,
 )
 
 /**
@@ -65,6 +63,35 @@ class PitchHistory(capacity: Int) {
 
     /** Index of the i-th oldest entry. */
     fun indexOf(i: Int) = (next - size + i + times.size) % times.size
+
+    /** Time of the newest reading in seconds (nanoTime base), or 0 if empty. */
+    fun newestSeconds(): Double = if (size == 0) 0.0 else times[indexOf(size - 1)] / 1e9
+
+    /** The history as a curve for [NoteLanesGraph] (times in seconds). */
+    val curve = object : PitchCurve {
+        override fun points(startSec: Double, endSec: Double, point: (Double, Float) -> Unit) {
+            for (i in 0 until size) {
+                val idx = indexOf(i)
+                val t = times[idx] / 1e9
+                if (t >= startSec && t <= endSec) point(t, midis[idx])
+            }
+        }
+    }
+
+    /** Median pitch of the last ~1.5 s of singing, or null if there was none. */
+    fun recentMedian(): Float? {
+        if (size == 0) return null
+        val newest = times[indexOf(size - 1)]
+        val values = ArrayList<Float>(160)
+        for (i in size - 1 downTo 0) {
+            val idx = indexOf(i)
+            if (newest - times[idx] > 1_500_000_000L) break
+            if (!midis[idx].isNaN()) values.add(midis[idx])
+        }
+        if (values.size < 10) return null
+        values.sort()
+        return values[values.size / 2]
+    }
 }
 
 class VoiceViewModel(app: Application) : AndroidViewModel(app) {
@@ -72,7 +99,8 @@ class VoiceViewModel(app: Application) : AndroidViewModel(app) {
     private val settings: StateFlow<AppSettings> =
         SettingsRepository.get(app).settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
 
-    private val source = MicPitchSource(app, MicPitchSource.Config.VOICE)
+    // The recorder owns the microphone: the same sound feeds meters, recordings and this graph.
+    private val recorder = RecorderEngine.get(app)
     private val stabilizer = PitchStabilizer(medianSize = 5, confirmReadings = 3)
     private val tonePlayer = TonePlayer()
     private var listenJob: Job? = null
@@ -89,19 +117,16 @@ class VoiceViewModel(app: Application) : AndroidViewModel(app) {
     private var heldSince = 0L
 
     fun startListening() {
-        val previous = listenJob
-        listenJob = viewModelScope.launch {
-            previous?.cancelAndJoin()
-            stabilizer.reset()
-            _state.update { it.copy(micError = false, note = null) }
-            source.readings()
-                .catch { _state.update { it.copy(micError = true) } }
-                .collect(::onReading)
-        }
+        listenJob?.cancel()
+        stabilizer.reset()
+        _state.update { it.copy(note = null) }
+        recorder.startMonitoring()
+        listenJob = viewModelScope.launch { recorder.pitch.collect(::onReading) }
     }
 
     fun stopListening() {
         listenJob?.cancel()
+        recorder.stopMonitoring() // a running recording keeps the microphone open
         tonePlayer.stop()
         _state.update { it.copy(note = null, alpha = 0f) }
     }

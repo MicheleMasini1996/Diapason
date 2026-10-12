@@ -14,6 +14,8 @@ import it.michele.diapason.library.Library
 import it.michele.diapason.library.LibraryRepository
 import it.michele.diapason.library.SavedLoop
 import it.michele.diapason.library.Song
+import it.michele.diapason.library.Take
+import it.michele.diapason.audio.mic.PitchTrack
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -255,6 +257,12 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
     }
 
     fun stemsSizeBytes(song: Song): Long = repository.stemsFile(song)?.length() ?: 0L
+
+    /** Notes of a take: saved while recording, or analysed once for older takes. */
+    suspend fun takeTrack(take: Take): PitchTrack? {
+        val audio = repository.takeFile(take)
+        return PitchTrack.load(PitchTrack.fileFor(audio)) ?: PitchTrack.analyze(audio)?.also { it.save(PitchTrack.fileFor(audio)) }
+    }
 
     suspend fun waveform(song: Song): FloatArray? =
         Waveform.load(repository.songFile(song), File(repository.waveformDir, "${song.id}.bin"))

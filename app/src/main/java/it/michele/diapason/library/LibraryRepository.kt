@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
 import android.webkit.MimeTypeMap
+import it.michele.diapason.audio.mic.PitchTrack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -136,7 +137,10 @@ class LibraryRepository private constructor(context: Context) {
             songFile(song).delete()
             song.stemsFileName?.let { File(audioDir, it).delete() }
             File(waveformDir, "${song.id}.bin").delete()
-            song.takes.forEach { takeFile(it).delete() }
+            song.takes.forEach {
+                takeFile(it).delete()
+                PitchTrack.fileFor(takeFile(it)).delete()
+            }
         }
     }
 
@@ -152,7 +156,10 @@ class LibraryRepository private constructor(context: Context) {
     suspend fun deleteTake(songId: String, takeId: String) {
         val take = _library.value.song(songId)?.takes?.firstOrNull { it.id == takeId } ?: return
         updateSong(songId) { s -> s.copy(takes = s.takes.filterNot { it.id == takeId }) }
-        withContext(Dispatchers.IO) { takeFile(take).delete() }
+        withContext(Dispatchers.IO) {
+            takeFile(take).delete()
+            PitchTrack.fileFor(takeFile(take)).delete()
+        }
     }
 
     // --- free recordings ---
@@ -166,7 +173,10 @@ class LibraryRepository private constructor(context: Context) {
     suspend fun deleteRecording(id: String) {
         val recording = _library.value.recordings.firstOrNull { it.id == id } ?: return
         edit { lib -> lib.copy(recordings = lib.recordings.filterNot { it.id == id }) }
-        withContext(Dispatchers.IO) { recordingFile(recording).delete() }
+        withContext(Dispatchers.IO) {
+            recordingFile(recording).delete()
+            PitchTrack.fileFor(recordingFile(recording)).delete()
+        }
     }
 
     /** Copies a recording into the library as a song, to practise on it (speed, loops…). */

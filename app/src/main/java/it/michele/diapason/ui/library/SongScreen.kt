@@ -54,7 +54,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -76,7 +78,11 @@ import it.michele.diapason.audio.recorder.TakeState
 import it.michele.diapason.library.SavedLoop
 import it.michele.diapason.library.Song
 import it.michele.diapason.library.Take
+import it.michele.diapason.audio.mic.PitchTrack
 import it.michele.diapason.ui.components.ConfirmDialog
+import it.michele.diapason.ui.components.NoteLanesGraph
+import it.michele.diapason.ui.components.TrackCurve
+import it.michele.diapason.ui.components.rememberAppSettings
 import it.michele.diapason.ui.components.TextInputDialog
 import it.michele.diapason.ui.components.formatTime
 import it.michele.diapason.ui.components.formatTimePrecise
@@ -565,6 +571,7 @@ private fun TakesTab(
                 take = take,
                 playing = takeState.playingTakeId == take.id,
                 playingWithBase = takeState.playingTakeId == take.id && takeState.playingWithBase,
+                vm = vm,
                 onPlay = { base -> vm.takes.play(song, take, base) },
                 onStop = vm.takes::stopPlayback,
                 onSync = { delta -> vm.adjustTakeSync(song, take.id, delta) },
@@ -638,6 +645,7 @@ private fun RecordingInfo(vm: LibraryViewModel, state: TakeState) {
 
 @Composable
 private fun TakeRow(
+    vm: LibraryViewModel,
     take: Take,
     playing: Boolean,
     playingWithBase: Boolean,
@@ -711,6 +719,7 @@ private fun TakeRow(
                     }
                 }
             }
+            if (playing) TakeNotes(vm, take)
             if (playingWithBase) {
                 // Bluetooth headphones add delay: let the user line the voice up with the base by ear.
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -725,6 +734,31 @@ private fun TakeRow(
             }
         }
     }
+}
+
+/** The notes of the take scrolling past a playhead, while it plays. */
+@Composable
+private fun TakeNotes(vm: LibraryViewModel, take: Take) {
+    val settings by rememberAppSettings()
+    val track by produceState<PitchTrack?>(null, take.id) { value = vm.takeTrack(take) }
+    val frameState = remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) {
+        while (true) withFrameNanos { frameState.longValue = it }
+    }
+    val curve = track?.let { remember(it, settings.a4) { TrackCurve(it, settings.a4) } } ?: return
+    val position = { frameState.longValue; vm.takes.takePositionMs / 1000.0 }
+    NoteLanesGraph(
+        curve = curve,
+        window = { val p = position(); (p - 3.0)..(p + 5.0) },
+        centerHint = { curve.medianAround(position()) },
+        playhead = position,
+        format = settings.noteFormat,
+        tolerance = settings.voiceToleranceCents,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(200.dp)
+            .padding(top = 8.dp, end = 10.dp),
+    )
 }
 
 @OptIn(FlowPreview::class)

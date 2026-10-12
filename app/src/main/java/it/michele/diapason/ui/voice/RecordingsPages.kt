@@ -1,0 +1,342 @@
+package it.michele.diapason.ui.voice
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.Forward5
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Replay5
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.michele.diapason.audio.pitch.NoteMath
+import it.michele.diapason.library.Recording
+import it.michele.diapason.ui.components.ConfirmDialog
+import it.michele.diapason.ui.components.NoteLanesGraph
+import it.michele.diapason.ui.components.TextInputDialog
+import it.michele.diapason.ui.components.TrackCurve
+import it.michele.diapason.ui.components.formatTime
+import it.michele.diapason.ui.components.rememberAppSettings
+import it.michele.diapason.ui.components.shareAudioFile
+import it.michele.diapason.ui.theme.Palette
+import it.michele.diapason.ui.tuner.formatCents
+import it.michele.diapason.ui.tuner.intonationOf
+import kotlinx.coroutines.launch
+import java.text.DateFormat
+import java.util.Date
+import kotlin.math.roundToInt
+
+private sealed interface RecordingDialog {
+    data class Rename(val recording: Recording) : RecordingDialog
+    data class Delete(val recording: Recording) : RecordingDialog
+}
+
+@Composable
+private fun PageHeader(title: String, onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+    ) {
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Indietro") }
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        actions()
+    }
+}
+
+/** Menu shared by the list rows and the player page. */
+@Composable
+private fun RecordingMenu(vm: RecordingsViewModel, recording: Recording, onDialog: (RecordingDialog) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "Opzioni") }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text("Rinomina") }, onClick = { open = false; onDialog(RecordingDialog.Rename(recording)) })
+            DropdownMenuItem(
+                text = { Text("Condividi") },
+                onClick = {
+                    open = false
+                    scope.launch { context.shareAudioFile(vm.fileOf(recording), recording.name) }
+                },
+            )
+            DropdownMenuItem(text = { Text("Aggiungi alla Libreria") }, onClick = { open = false; vm.addToLibrary(recording) })
+            DropdownMenuItem(text = { Text("Elimina") }, onClick = { open = false; onDialog(RecordingDialog.Delete(recording)) })
+        }
+    }
+}
+
+@Composable
+private fun RecordingDialogs(vm: RecordingsViewModel, dialog: RecordingDialog?, onDone: () -> Unit) {
+    when (dialog) {
+        null -> Unit
+        is RecordingDialog.Rename -> TextInputDialog(
+            title = "Rinomina registrazione",
+            label = "Nome",
+            initial = dialog.recording.name,
+            onDismiss = onDone,
+            onConfirm = { name, _ -> vm.rename(dialog.recording, name); onDone() },
+        )
+        is RecordingDialog.Delete -> ConfirmDialog(
+            title = "Eliminare la registrazione?",
+            message = "\"${dialog.recording.name}\" verrà eliminata definitivamente.",
+            onDismiss = onDone,
+            onConfirm = { vm.delete(dialog.recording); onDone() },
+        )
+    }
+}
+
+private fun describe(recording: Recording) = listOf(
+    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(recording.createdAt)),
+    formatTime(recording.durationMs),
+    formatSize(recording.sizeBytes),
+    recording.fileName.substringAfterLast('.').uppercase(),
+).joinToString(" · ")
+
+/** All free recordings, newest first; tap one to hear it with its notes. */
+@Composable
+fun RecordingsListPage(vm: RecordingsViewModel) {
+    val recordings by vm.recordings.collectAsStateWithLifecycle()
+    var dialog by remember { mutableStateOf<RecordingDialog?>(null) }
+    Column(Modifier.fillMaxSize()) {
+        PageHeader("Le mie registrazioni", onBack = vm::showLive)
+        if (recordings.isEmpty()) {
+            Text(
+                "Nessuna registrazione. Torna indietro e premi il pulsante rosso per registrarti.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(32.dp),
+            )
+        }
+        LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+            items(recordings, key = { it.id }) { rec ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { vm.open(rec) }
+                        .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+                    ) {
+                        Icon(Icons.Outlined.GraphicEq, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(rec.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            describe(rec),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    RecordingMenu(vm, rec) { dialog = it }
+                }
+            }
+        }
+    }
+    RecordingDialogs(vm, dialog) { dialog = null }
+}
+
+/** One recording: playback with its notes scrolling past the playhead. */
+@Composable
+fun RecordingPlayerPage(vm: RecordingsViewModel, recordingId: String) {
+    val recordings by vm.recordings.collectAsStateWithLifecycle()
+    val recording = recordings.firstOrNull { it.id == recordingId }
+    val track by vm.track.collectAsStateWithLifecycle()
+    val analysing by vm.analysing.collectAsStateWithLifecycle()
+    val isPlaying by vm.isPlaying.collectAsStateWithLifecycle()
+    val settings by rememberAppSettings()
+    var dialog by remember { mutableStateOf<RecordingDialog?>(null) }
+
+    val frameState = remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) {
+        while (true) withFrameNanos { frameState.longValue = it }
+    }
+    if (recording == null) {
+        LaunchedEffect(Unit) { vm.showList() }
+        return
+    }
+    val position = { frameState.longValue; vm.playPositionMs / 1000.0 }
+
+    Column(Modifier.fillMaxSize()) {
+        PageHeader(recording.name, onBack = vm::showList) {
+            RecordingMenu(vm, recording) { dialog = it }
+        }
+        Text(
+            describe(recording),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 20.dp, bottom = 4.dp),
+        )
+
+        val curve = track?.let { remember(it, settings.a4) { TrackCurve(it, settings.a4) } }
+        if (curve != null) {
+            NoteAtPlayhead(curve, position, settings)
+            NoteLanesGraph(
+                curve = curve,
+                window = { val p = position(); (p - 3.0)..(p + 5.0) },
+                centerHint = { curve.medianAround(position()) },
+                playhead = position,
+                format = settings.noteFormat,
+                tolerance = settings.voiceToleranceCents,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp),
+            )
+        } else {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                if (analysing) {
+                    CircularProgressIndicator()
+                    Spacer(Modifier.height(12.dp))
+                    Text("Analizzo le note…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    Text("Nessuna nota trovata in questa registrazione.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+
+        SeekRow(vm, recording.durationMs) { frameState.longValue }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp),
+        ) {
+            IconButton(onClick = { vm.seekBy(-5_000) }, modifier = Modifier.size(56.dp)) {
+                Icon(Icons.Outlined.Replay5, contentDescription = "Indietro 5 secondi", modifier = Modifier.size(32.dp))
+            }
+            FilledIconButton(
+                onClick = vm::togglePlay,
+                modifier = Modifier.size(72.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = Palette.Primary, contentColor = Palette.OnPrimary),
+            ) {
+                Icon(
+                    if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = if (isPlaying) "Pausa" else "Riproduci",
+                    modifier = Modifier.size(38.dp),
+                )
+            }
+            IconButton(onClick = { vm.seekBy(5_000) }, modifier = Modifier.size(56.dp)) {
+                Icon(Icons.Outlined.Forward5, contentDescription = "Avanti 5 secondi", modifier = Modifier.size(32.dp))
+            }
+        }
+    }
+    RecordingDialogs(vm, dialog) { dialog = null }
+}
+
+/** Position slider; it alone updates every frame. */
+@Composable
+private fun SeekRow(vm: RecordingsViewModel, durationMs: Long, frame: () -> Long) {
+    frame()
+    val positionMs = vm.playPositionMs
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp)) {
+            Text(formatTime(positionMs), style = MaterialTheme.typography.bodySmall)
+            Slider(
+                value = positionMs.coerceIn(0, durationMs.coerceAtLeast(1)).toFloat(),
+                onValueChange = { vm.seek(it.toLong()) },
+                valueRange = 0f..durationMs.coerceAtLeast(1).toFloat(),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 8.dp),
+            )
+            Text(formatTime(durationMs), style = MaterialTheme.typography.bodySmall)
+        }
+}
+
+/** The note sung at the playhead, in big letters, coloured by intonation. */
+@Composable
+private fun NoteAtPlayhead(curve: TrackCurve, position: () -> Double, settings: it.michele.diapason.data.AppSettings) {
+    val p = position()
+    var midi = Float.NaN
+    curve.points(p - 0.03, p + 0.03) { _, m -> if (!m.isNaN()) midi = m }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(64.dp)
+            .padding(horizontal = 20.dp),
+    ) {
+        if (midi.isNaN()) {
+            Text("—", fontSize = 40.sp, color = Palette.TextDim)
+        } else {
+            val note = midi.roundToInt()
+            val cents = (midi - note) * 100.0
+            val color = intonationOf(cents, settings.voiceToleranceCents).color
+            val label = NoteMath.label(note, settings.noteFormat)
+            Text(label.name, fontSize = 44.sp, fontWeight = FontWeight.Light, color = color)
+            Text("${label.octave}", fontSize = 20.sp, color = color, modifier = Modifier.padding(top = 14.dp, start = 2.dp))
+            Spacer(Modifier.weight(1f))
+            Text(formatCents(cents), style = MaterialTheme.typography.titleLarge, color = color)
+        }
+    }
+}

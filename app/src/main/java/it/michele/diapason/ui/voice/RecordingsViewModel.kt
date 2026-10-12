@@ -1,4 +1,4 @@
-package it.michele.diapason.ui.recorder
+package it.michele.diapason.ui.voice
 
 import android.app.Application
 import android.net.Uri
@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import it.michele.diapason.audio.mic.PitchTrack
 import it.michele.diapason.audio.recorder.InputDevice
 import it.michele.diapason.audio.recorder.RecorderEngine
 import it.michele.diapason.audio.recorder.RecorderState
@@ -22,7 +23,15 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
 
-class RecorderViewModel(app: Application) : AndroidViewModel(app) {
+/** Which part of the Voice tab is shown. */
+sealed interface VoicePage {
+    data object Live : VoicePage
+    data object List : VoicePage
+    data class Player(val recordingId: String) : VoicePage
+}
+
+/** Recording, the list of recordings and their playback (with the notes) in the Voice tab. */
+class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
 
     val engine = RecorderEngine.get(app)
     private val studio = StudioRecorder.get(app)
@@ -34,16 +43,25 @@ class RecorderViewModel(app: Application) : AndroidViewModel(app) {
         .map { lib -> lib.recordings.sortedByDescending { it.createdAt } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    private val _page = MutableStateFlow<VoicePage>(VoicePage.Live)
+    val page: StateFlow<VoicePage> = _page.asStateFlow()
+
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
-    // --- playback of recordings ---
+    // --- playback ---
 
     private val player = ExoPlayer.Builder(app).build()
     private val _playingId = MutableStateFlow<String?>(null)
     val playingId: StateFlow<String?> = _playingId.asStateFlow()
     private val _isPlaying = MutableStateFlow(false)
     val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
+
+    /** Notes of the open recording (null while loading or if it has no sound). */
+    private val _track = MutableStateFlow<PitchTrack?>(null)
+    val track: StateFlow<PitchTrack?> = _track.asStateFlow()
+    private val _analysing = MutableStateFlow(false)
+    val analysing: StateFlow<Boolean> = _analysing.asStateFlow()
 
     val playPositionMs: Long get() = player.currentPosition
 
@@ -62,9 +80,24 @@ class RecorderViewModel(app: Application) : AndroidViewModel(app) {
         })
     }
 
-    fun startMonitoring() = engine.startMonitoring()
+    // --- navigation inside the tab ---
 
-    fun stopMonitoring() = engine.stopMonitoring()
+    fun showLive() {
+        stopPlayback()
+        _page.value = VoicePage.Live
+    }
+
+    fun showList() {
+        stopPlayback()
+        _page.value = VoicePage.List
+    }
+
+    fun open(recording: Recording) {
+        _page.value = VoicePage.Player(recording.id)
+        load(recording)
+    }
+
+    // --- recording ---
 
     fun record() {
         stopPlayback()
@@ -90,20 +123,31 @@ class RecorderViewModel(app: Application) : AndroidViewModel(app) {
         engine.restartInput()
     }
 
+    // --- playback ---
+
     fun fileOf(recording: Recording): File = repository.recordingFile(recording)
 
-    fun togglePlay(recording: Recording) {
-        if (_playingId.value == recording.id) {
-            if (player.isPlaying) player.pause() else player.play()
-            return
-        }
+    private fun load(recording: Recording) {
         _playingId.value = recording.id
         player.setMediaItem(MediaItem.fromUri(Uri.fromFile(fileOf(recording))))
         player.prepare()
-        player.play()
+        _track.value = null
+        viewModelScope.launch {
+            val audio = fileOf(recording)
+            val saved = PitchTrack.load(PitchTrack.fileFor(audio))
+            _track.value = saved ?: run {
+                // Recordings made before notes were saved: analyse once and keep the result.
+                _analysing.value = true
+                PitchTrack.analyze(audio)?.also { it.save(PitchTrack.fileFor(audio)) }.also { _analysing.value = false }
+            }
+        }
     }
 
-    fun seek(ms: Long) = player.seekTo(ms)
+    fun togglePlay() = if (player.isPlaying) player.pause() else player.play()
+
+    fun seek(ms: Long) = player.seekTo(ms.coerceAtLeast(0))
+
+    fun seekBy(deltaMs: Long) = seek(player.currentPosition + deltaMs)
 
     private fun stopPlayback() {
         player.stop()
@@ -116,6 +160,7 @@ class RecorderViewModel(app: Application) : AndroidViewModel(app) {
 
     fun delete(recording: Recording) {
         if (_playingId.value == recording.id) stopPlayback()
+        if ((_page.value as? VoicePage.Player)?.recordingId == recording.id) _page.value = VoicePage.List
         viewModelScope.launch { repository.deleteRecording(recording.id) }
     }
 

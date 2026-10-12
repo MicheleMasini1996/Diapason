@@ -19,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material.icons.outlined.RadioButtonChecked
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,7 +44,6 @@ import it.michele.diapason.audio.player.PlaybackService
 import it.michele.diapason.library.IncomingAudio
 import it.michele.diapason.ui.library.LibraryScreen
 import it.michele.diapason.ui.metronome.MetronomeScreen
-import it.michele.diapason.ui.recorder.RecorderScreen
 import it.michele.diapason.ui.settings.SettingsScreen
 import it.michele.diapason.ui.theme.DiapasonTheme
 import it.michele.diapason.ui.tuner.TunerScreen
@@ -57,7 +55,6 @@ enum class Tab(val label: String, val icon: ImageVector) {
     VOICE("Voce", Icons.Outlined.Mic),
     METRONOME("Metronomo", Icons.Outlined.Timer),
     LIBRARY("Libreria", Icons.Outlined.LibraryMusic),
-    RECORDER("Registra", Icons.Outlined.RadioButtonChecked),
 }
 
 class MainActivity : ComponentActivity() {
@@ -163,7 +160,6 @@ private fun AppRoot() {
                         Tab.VOICE -> VoiceScreen(openSettings)
                         Tab.METRONOME -> MetronomeScreen(openSettings)
                         Tab.LIBRARY -> LibraryScreen(openSettings)
-                        Tab.RECORDER -> RecorderScreen(openSettings)
                     }
                 }
             }
