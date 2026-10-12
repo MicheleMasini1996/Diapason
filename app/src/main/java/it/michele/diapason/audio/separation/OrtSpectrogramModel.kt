@@ -13,7 +13,8 @@ import java.nio.FloatBuffer
 /** Runs the model with ONNX Runtime on the phone's processor. */
 class OrtSpectrogramModel(modelFile: File, config: MdxConfig, threads: Int) : SpectrogramModel, AutoCloseable {
 
-    private val env = OrtEnvironment.getEnvironment()
+    // No usage statistics leave the phone.
+    private val env = OrtEnvironment.getEnvironment().apply { setTelemetry(false) }
     private val session: OrtSession = env.createSession(
         modelFile.path,
         OrtSession.SessionOptions().apply {

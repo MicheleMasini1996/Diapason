@@ -74,6 +74,12 @@
             android:exported="false"
             android:foregroundServiceType="dataSync|mediaProcessing" />
 
+        <!-- ONNX Runtime would start at every launch to send usage statistics to Microsoft: removed. -->
+        <provider
+            android:name="ai.onnxruntime.TelemetryInitializer"
+            android:authorities="${applicationId}.onnxruntime_telemetry_initializer"
+            tools:node="remove" />
+
         <!-- Shares recordings with other apps (WhatsApp, e-mail…) without exposing other files. -->
         <provider
             android:name="androidx.core.content.FileProvider"

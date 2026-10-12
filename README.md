@@ -1,0 +1,40 @@
+# Diapason
+
+Personal Android app for music practice (UI in Italian): tuner, sung-note graph, metronome,
+song library with a slow-down/transpose player, high-quality recorder, and AI voice/base
+separation.
+
+## Build and install
+
+Tools live outside the repo (no sudo): JDK 21 in `~/Android/jdk`, Android SDK in `~/Android/sdk`.
+
+```bash
+export JAVA_HOME=~/Android/jdk ANDROID_HOME=~/Android/sdk
+./gradlew :app:assembleRelease -Pabi=arm64-v8a      # optimised APK for the phone
+~/Android/sdk/platform-tools/adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+`-Pabi=arm64-v8a` builds the native code for one phone type only (faster, lighter). Builds are
+kept small on purpose (`gradle.properties`): run one heavy job at a time on this PC.
+
+## Tests
+
+- `./gradlew :app:testDebugUnitTest :separation:test` — PC tests (pitch, metronome timing,
+  FLAC encoder checked bit-exact against `ffmpeg`, separation maths).
+- `./gradlew :separation:test -PsepTestDir=<dir>` — runs the real separation model on the PC and
+  compares with the Python reference (needs `model.onnx` and reference clips in `<dir>`).
+- Device tests: install `app-debug.apk` and `app-debug-androidTest.apk`, then
+  `adb shell am instrument -w -e class it.michele.diapason.<Test> it.michele.diapason.test/androidx.test.runner.AndroidJUnitRunner`.
+  Do not use `connectedAndroidTest`: it uninstalls the app and wipes the library.
+
+## Layout
+
+- `app/` — the Android app (`audio/` engines, `library/` storage, `ui/` screens).
+- `separation/` — pure Kotlin signal processing for vocal separation (MDX-Net, STFT, resampler).
+- `third_party/rubberband/` — Rubber Band Library v4 (GPL), time-stretching and pitch-shifting.
+
+## Licences
+
+Rubber Band is GPL: this app is for personal use only. FFmpeg decoder (LGPL) via Jellyfin's
+Media3 build. Vocal model: Kim_Vocal_2 from the Ultimate Vocal Remover project, downloaded at
+first use.
