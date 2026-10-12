@@ -131,4 +131,50 @@ class SeparationDeviceTest {
         listOf(mix, truth, mixRaw, truthRaw, stems).forEach { it.delete() }
         assertTrue("stems playback: ${error?.errorCodeName} position $position", error == null && position >= 1_000)
     }
+
+    /**
+     * A full-length song (pushed as long_song.flac to the app's external folder): total time,
+     * slowdown from heat over the minutes, and the size of the separated file.
+     */
+    @Test
+    fun separatesAFullSong() {
+        val song = context.getExternalFilesDir(null)?.let { File(it, "long_song.flac") }
+        assumeTrue("long_song.flac not on the phone", song?.exists() == true)
+        val models = ModelStore(context)
+        runBlocking { models.ensure {} }
+        val config = MdxConfig.KIM_VOCAL_2
+        val started = SystemClock.elapsedRealtime()
+        val (raw, frames) = decode(song!!)
+        val decodedAt = SystemClock.elapsedRealtime()
+        val stems = File(context.cacheDir, "long.stems.flac")
+        val chunkTimes = ArrayList<Long>()
+        var last = SystemClock.elapsedRealtime()
+        OrtSpectrogramModel(models.modelFile, config, 4).use { model ->
+            FileStereoSource(raw, frames).use { source ->
+                val encoder = FlacEncoder(stems, 44_100, 4, 16)
+                val block = FloatArray(config.generated * 4)
+                VocalSeparator(config, model).separate(source, { vl, vr, bl, br, n ->
+                    for (i in 0 until n) {
+                        block[i * 4] = bl[i]; block[i * 4 + 1] = br[i]; block[i * 4 + 2] = vl[i]; block[i * 4 + 3] = vr[i]
+                    }
+                    encoder.write(block, n)
+                    val now = SystemClock.elapsedRealtime()
+                    chunkTimes.add(now - last)
+                    last = now
+                })
+                encoder.close()
+            }
+        }
+        val total = (SystemClock.elapsedRealtime() - started) / 1000.0
+        val audio = frames / 44_100.0
+        val firstFive = chunkTimes.take(5).average() / 1000
+        val lastFive = chunkTimes.takeLast(5).average() / 1000
+        Log.i(
+            "DiapasonSeparation",
+            "FULL SONG %.0f s of audio: total %.0f s (decode %.1f s), %d chunks, first chunks %.1f s, last chunks %.1f s, stems %.1f MB"
+                .format(audio, total, (decodedAt - started) / 1000.0, chunkTimes.size, firstFive, lastFive, stems.length() / 1e6),
+        )
+        raw.delete()
+        stems.delete()
+    }
 }

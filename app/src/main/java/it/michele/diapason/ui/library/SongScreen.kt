@@ -325,10 +325,12 @@ private fun SeparationCard(vm: LibraryViewModel, song: Song, player: PlayerUiSta
                     }
                     FilledTonalButton(onClick = { vm.startSeparation(song) }) { Text("Separa voce e base") }
                     Text(
-                        if (vm.separation.models.isReady) {
-                            "Richiede alcuni minuti; il telefono lavora molto: meglio se è in carica."
-                        } else {
-                            "La prima volta scarica il modello (67 MB, meglio con il Wi-Fi). Poi richiede alcuni minuti per brano."
+                        buildString {
+                            if (!vm.separation.models.isReady) append("La prima volta scarica il modello (67 MB, meglio con il Wi-Fi). ")
+                            val minutes = (song.durationMs * 2 / 60_000).coerceAtLeast(1)
+                            append("Richiede circa il doppio della durata del brano")
+                            if (song.durationMs > 0) append(" (qui circa $minutes min)")
+                            append(" e circa 12 MB per minuto di musica. Meglio con il telefono in carica.")
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

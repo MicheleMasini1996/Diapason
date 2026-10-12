@@ -90,8 +90,4 @@ dependencies {
     androidTestImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
-    // Only to compare runtimes on the phone (benchmark test); not part of the app.
-    androidTestImplementation(libs.litert)
-    androidTestImplementation(libs.litert.gpu)
-    androidTestImplementation(libs.litert.gpu.api)
 }
