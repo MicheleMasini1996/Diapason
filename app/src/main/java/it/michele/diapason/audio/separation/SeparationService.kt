@@ -16,6 +16,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import it.michele.diapason.MainActivity
 import it.michele.diapason.R
+import it.michele.diapason.data.AppLanguage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -38,8 +39,8 @@ class SeparationService : Service() {
         super.onCreate()
         manager = SeparationManager.get(this)
         getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Separazione voce", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Avanzamento della separazione di voce e base"
+            NotificationChannel(CHANNEL_ID, getString(R.string.notif_sep_channel), NotificationManager.IMPORTANCE_LOW).apply {
+                description = getString(R.string.notif_sep_channel_desc)
                 setShowBadge(false)
             },
         )
@@ -89,8 +90,10 @@ class SeparationService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLanguage.wrap(base))
+
     private fun build(state: SeparationState): Notification {
-        val (text, progress) = describe(state.step)
+        val (text, progress) = describe(this, state.step)
         val cancel = PendingIntent.getService(
             this, 1, Intent(this, SeparationService::class.java).setAction(ACTION_CANCEL),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -101,11 +104,11 @@ class SeparationService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Separo voce e base")
+            .setContentTitle(getString(R.string.notif_sep_title))
             .setContentText(text)
             .setProgress(100, (progress * 100).roundToInt(), progress < 0)
             .setContentIntent(open)
-            .addAction(0, "Annulla", cancel)
+            .addAction(0, getString(R.string.common_cancel), cancel)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
@@ -122,14 +125,16 @@ class SeparationService : Service() {
         }
 
         /** Text and progress (0..1, or −1 when unknown) for a step; shared with the song screen. */
-        fun describe(step: SeparationStep?): Pair<String, Float> = when (step) {
-            is SeparationStep.DownloadingModel -> "Scarico il modello (67 MB)… ${(step.progress * 100).roundToInt()}%" to step.progress
-            is SeparationStep.Decoding -> "Preparo il brano… ${(step.progress * 100).roundToInt()}%" to step.progress
+        fun describe(context: Context, step: SeparationStep?): Pair<String, Float> = when (step) {
+            is SeparationStep.DownloadingModel ->
+                context.getString(R.string.sep_step_download, (step.progress * 100).roundToInt()) to step.progress
+            is SeparationStep.Decoding ->
+                context.getString(R.string.sep_step_decode, (step.progress * 100).roundToInt()) to step.progress
             is SeparationStep.Separating -> {
                 val eta = step.remainingSeconds?.let { s ->
-                    if (s >= 60) " · circa ${(s + 30) / 60} min" else " · meno di un minuto"
+                    if (s >= 60) context.getString(R.string.sep_eta_minutes, (s + 30) / 60) else context.getString(R.string.sep_eta_less_minute)
                 }.orEmpty()
-                "Separo… ${(step.progress * 100).roundToInt()}%$eta" to step.progress
+                context.getString(R.string.sep_step_separate, (step.progress * 100).roundToInt()) + eta to step.progress
             }
             null -> "" to -1f
         }

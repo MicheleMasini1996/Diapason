@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts of the Voice tab: live note, recorder and recordings. -->
+<resources>
+    <!-- Live page -->
+    <string name="voice_recordings_button">Recordings (%1$d)</string>
+    <string name="voice_mic_reason">To show the note you sing and to record you, the app needs the microphone. Nothing is sent: recordings stay on the phone.</string>
+    <string name="voice_discard_title">Discard the recording?</string>
+    <string name="voice_discard_message">What you have recorded so far will be deleted.</string>
+    <string name="voice_discard">Discard</string>
+    <string name="voice_in_tune">in tune</string>
+    <string name="voice_flat">flat</string>
+    <string name="voice_sharp">sharp</string>
+    <string name="voice_sing_prompt">Sing a note…</string>
+    <string name="voice_target_hint">Tap a line on the graph to choose the note to sing</string>
+    <string name="voice_target_choose">Choose</string>
+    <string name="voice_target_label">To sing</string>
+    <string name="voice_semitone_down">Semitone down</string>
+    <string name="voice_semitone_up">Semitone up</string>
+    <string name="voice_play_note">Hear the note</string>
+    <string name="voice_clear_target">Remove the note</string>
+    <string name="voice_range">"Range: %1$s – %2$s  (%3$s)"</string>
+    <plurals name="voice_range_semitones">
+        <item quantity="one">%d semitone</item>
+        <item quantity="other">%d semitones</item>
+    </plurals>
+    <string name="voice_range_empty">Range: hold a note to measure it</string>
+    <string name="voice_range_reset">Reset</string>
+
+    <!-- Recorder bar and microphone dialog -->
+    <string name="voice_rec_start">Record</string>
+    <string name="voice_rec_stop">Stop and save</string>
+    <string name="voice_rec_paused">Paused</string>
+    <string name="voice_rec_status">Recording · %1$s</string>
+    <string name="voice_rec_hint">Press to record yourself</string>
+    <string name="voice_rec_pause">Pause</string>
+    <string name="voice_rec_resume">Resume</string>
+    <string name="voice_mic">Microphone</string>
+    <string name="voice_mic_stereo">stereo</string>
+    <string name="voice_mic_mono">mono</string>
+    <string name="voice_mic_gain">Gain: +%1$d dB</string>
+    <string name="voice_mic_gain_hint">Raise it if the level bar stays low; lower it if it turns red.</string>
+    <string name="voice_mic_input">Input</string>
+    <string name="voice_size_mb">%1$.1f MB</string>
+    <string name="voice_size_kb">%1$d kB</string>
+
+    <!-- Recordings list and player -->
+    <string name="recordings_back">Back</string>
+    <string name="recordings_options">Options</string>
+    <string name="recordings_rename">Rename</string>
+    <string name="recordings_share">Share</string>
+    <string name="recordings_add_to_library">Add to Library</string>
+    <string name="recordings_delete">Delete</string>
+    <string name="recordings_rename_title">Rename recording</string>
+    <string name="recordings_name">Name</string>
+    <string name="recordings_delete_title">Delete the recording?</string>
+    <string name="recordings_delete_message">\"%1$s\" will be deleted permanently.</string>
+    <string name="recordings_title">My recordings</string>
+    <string name="recordings_empty">No recordings yet. Go back and press the red button to record yourself.</string>
+    <string name="recordings_analysing">Analysing the notes…</string>
+    <string name="recordings_no_notes">No notes found in this recording.</string>
+    <string name="recordings_back_5s">Back 5 seconds</string>
+    <string name="recordings_forward_5s">Forward 5 seconds</string>
+    <string name="recordings_play">Play</string>
+    <string name="recordings_pause">Pause</string>
+    <string name="recordings_added_to_library">\"%1$s\" is in the Library: you can slow it down and use loops.</string>
+</resources>

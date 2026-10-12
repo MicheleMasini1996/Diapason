@@ -14,6 +14,7 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import it.michele.diapason.R
 import it.michele.diapason.audio.mic.PitchReading
 import it.michele.diapason.audio.mic.PitchTrack
 import it.michele.diapason.audio.mic.StreamingPitchAnalyzer
@@ -150,6 +151,14 @@ class RecorderEngine private constructor(context: Context) {
     fun recordedMs(): Long {
         val rate = _state.value.sampleRate
         return if (rate > 0) recordedFrames * 1000 / rate else 0
+    }
+
+    private fun describe(device: AudioDeviceInfo): String = when (device.type) {
+        AudioDeviceInfo.TYPE_BUILTIN_MIC -> appContext.getString(R.string.input_phone)
+        AudioDeviceInfo.TYPE_WIRED_HEADSET -> appContext.getString(R.string.input_wired)
+        AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> appContext.getString(R.string.input_bluetooth)
+        AudioDeviceInfo.TYPE_LINE_ANALOG, AudioDeviceInfo.TYPE_LINE_DIGITAL -> appContext.getString(R.string.input_line)
+        else -> device.productName?.toString()?.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.input_usb)
     }
 
     /** Microphones available now: built-in, wired headset, USB… */
@@ -337,7 +346,7 @@ class RecorderEngine private constructor(context: Context) {
                 recordedFrames += frames
             } catch (e: Exception) {
                 Log.e(TAG, "Write failed", e)
-                _state.update { it.copy(error = "Errore di scrittura: spazio finito?") }
+                _state.update { it.copy(error = appContext.getString(R.string.rec_error_write)) }
             }
         }
     }
@@ -364,7 +373,7 @@ class RecorderEngine private constructor(context: Context) {
             val record = open()
             if (record == null) {
                 opened.countDown()
-                _state.update { it.copy(listening = false, error = "Il microfono non è disponibile.") }
+                _state.update { it.copy(listening = false, error = appContext.getString(R.string.rec_error_unavailable)) }
                 return
             }
             sampleRate = record.sampleRate
@@ -381,7 +390,7 @@ class RecorderEngine private constructor(context: Context) {
             try {
                 record.startRecording()
                 // The actual route is known only once recording has started.
-                val input = record.routedDevice?.let(::describe) ?: "Microfono del telefono"
+                val input = record.routedDevice?.let(::describe) ?: appContext.getString(R.string.input_phone)
                 _state.update { it.copy(inputName = input) }
                 while (running) {
                     var read = 0
@@ -398,7 +407,7 @@ class RecorderEngine private constructor(context: Context) {
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Capture stopped", e)
-                _state.update { it.copy(error = "Il microfono si è interrotto.") }
+                _state.update { it.copy(error = appContext.getString(R.string.rec_error_interrupted)) }
             } finally {
                 runCatching { record.stop() }
                 record.release()
@@ -483,13 +492,6 @@ class RecorderEngine private constructor(context: Context) {
             AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
         )
 
-        private fun describe(device: AudioDeviceInfo): String = when (device.type) {
-            AudioDeviceInfo.TYPE_BUILTIN_MIC -> "Microfono del telefono"
-            AudioDeviceInfo.TYPE_WIRED_HEADSET -> "Cuffie con filo"
-            AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "Bluetooth (qualità telefonica)"
-            AudioDeviceInfo.TYPE_LINE_ANALOG, AudioDeviceInfo.TYPE_LINE_DIGITAL -> "Ingresso linea"
-            else -> device.productName?.toString()?.takeIf { it.isNotBlank() } ?: "Microfono USB"
-        }
 
         @Volatile private var instance: RecorderEngine? = null
 

@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
 import android.webkit.MimeTypeMap
+import it.michele.diapason.R
 import it.michele.diapason.audio.mic.PitchTrack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +30,7 @@ import java.util.UUID
  *   library/audio/         imported songs
  *   library/takes/         the user's recordings over songs
  *   library/recordings/    free recordings from the recorder screen
+ *   library/documents/     PDFs and pictures attached to songs (lyrics, chords)
  *   library/waveforms/     cached waveform pictures of songs
  */
 class LibraryRepository private constructor(context: Context) {
@@ -39,6 +41,7 @@ class LibraryRepository private constructor(context: Context) {
     val takesDir = File(root, "takes")
     val waveformDir = File(root, "waveforms")
     val recordingsDir = File(root, "recordings")
+    val documentsDir = File(root, "documents")
     private val indexFile = File(root, "library.json")
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
@@ -52,7 +55,7 @@ class LibraryRepository private constructor(context: Context) {
     val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
 
     init {
-        listOf(audioDir, takesDir, waveformDir, recordingsDir).forEach { it.mkdirs() }
+        listOf(audioDir, takesDir, waveformDir, recordingsDir, documentsDir).forEach { it.mkdirs() }
         scope.launch {
             mutex.withLock {
                 _library.value = readIndex()
@@ -64,6 +67,7 @@ class LibraryRepository private constructor(context: Context) {
     fun songFile(song: Song) = File(audioDir, song.fileName)
     fun takeFile(take: Take) = File(takesDir, take.fileName)
     fun recordingFile(recording: Recording) = File(recordingsDir, recording.fileName)
+    fun documentFile(document: SongDocument) = File(documentsDir, document.fileName)
 
     /** Applies [transform] to the library and saves it. All changes go through here. */
     suspend fun edit(transform: (Library) -> Library) {
@@ -90,7 +94,7 @@ class LibraryRepository private constructor(context: Context) {
      */
     suspend fun importAudio(uri: Uri, folderId: String? = null): Song? = withContext(Dispatchers.IO) {
         val resolver = appContext.contentResolver
-        val displayName = queryDisplayName(uri) ?: uri.lastPathSegment ?: "Brano"
+        val displayName = queryDisplayName(uri) ?: uri.lastPathSegment ?: appContext.getString(R.string.song_untitled)
         val extension = displayName.substringAfterLast('.', "").lowercase().takeIf { it.length in 1..5 }
             ?: MimeTypeMap.getSingleton().getExtensionFromMimeType(resolver.getType(uri))
             ?: "audio"
@@ -137,6 +141,7 @@ class LibraryRepository private constructor(context: Context) {
             songFile(song).delete()
             song.stemsFileName?.let { File(audioDir, it).delete() }
             File(waveformDir, "${song.id}.bin").delete()
+            song.documents.forEach { documentFile(it).delete() }
             song.takes.forEach {
                 takeFile(it).delete()
                 PitchTrack.fileFor(takeFile(it)).delete()
@@ -160,6 +165,45 @@ class LibraryRepository private constructor(context: Context) {
             takeFile(take).delete()
             PitchTrack.fileFor(takeFile(take)).delete()
         }
+    }
+
+    // --- documents (lyrics, chords) ---
+
+    /** Copies a PDF or picture into the library and attaches it to the song. Null if unreadable. */
+    suspend fun addDocument(songId: String, uri: Uri): SongDocument? = withContext(Dispatchers.IO) {
+        val resolver = appContext.contentResolver
+        val mime = resolver.getType(uri).orEmpty()
+        val displayName = queryDisplayName(uri) ?: uri.lastPathSegment ?: "document"
+        val isPdf = mime == "application/pdf" || displayName.endsWith(".pdf", ignoreCase = true)
+        if (!isPdf && !mime.startsWith("image/")) return@withContext null
+        val extension = if (isPdf) "pdf" else MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: "jpg"
+        val id = UUID.randomUUID().toString()
+        val target = File(documentsDir, "$id.$extension")
+        try {
+            resolver.openInputStream(uri)?.use { input -> target.outputStream().use { input.copyTo(it) } } ?: return@withContext null
+        } catch (e: Exception) {
+            Log.w(TAG, "Cannot import document $uri", e)
+            target.delete()
+            return@withContext null
+        }
+        val document = SongDocument(
+            id = id,
+            name = displayName.substringBeforeLast('.').ifBlank { displayName },
+            fileName = target.name,
+            isPdf = isPdf,
+            addedAt = System.currentTimeMillis(),
+        )
+        updateSong(songId) { it.copy(documents = it.documents + document) }
+        document
+    }
+
+    suspend fun updateDocument(songId: String, documentId: String, transform: (SongDocument) -> SongDocument) =
+        updateSong(songId) { s -> s.copy(documents = s.documents.map { if (it.id == documentId) transform(it) else it }) }
+
+    suspend fun deleteDocument(songId: String, documentId: String) {
+        val document = _library.value.song(songId)?.documents?.firstOrNull { it.id == documentId } ?: return
+        updateSong(songId) { s -> s.copy(documents = s.documents.filterNot { it.id == documentId }) }
+        withContext(Dispatchers.IO) { documentFile(document).delete() }
     }
 
     // --- free recordings ---

@@ -4,6 +4,7 @@ import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import it.michele.diapason.R
 import it.michele.diapason.separation.Resampler
 import it.michele.diapason.separation.StereoSource
 import kotlinx.coroutines.ensureActive
@@ -30,7 +31,7 @@ object SongDecoder {
             extractor.setDataSource(song.path)
             val track = (0 until extractor.trackCount).firstOrNull {
                 extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
-            } ?: throw IllegalStateException("Nel file non c'è audio.")
+            } ?: throw UserFacingException(R.string.sep_error_no_audio)
             val format = extractor.getTrackFormat(track)
             extractor.selectTrack(track)
             val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
@@ -40,7 +41,7 @@ object SongDecoder {
                     start()
                 }
             } catch (e: Exception) {
-                throw IllegalStateException("Questo formato non si può separare: convertilo in mp3, m4a o flac.")
+                throw UserFacingException(R.string.sep_error_format)
             }
 
             var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)

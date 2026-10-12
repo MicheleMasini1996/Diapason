@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts of the song page (SongScreen) and of the player controls (PlayerControls). -->
+<resources>
+    <!-- Top bar -->
+    <string name="song_back_to_library">Torna alla libreria</string>
+    <string name="song_options">Opzioni</string>
+    <string name="song_menu_edit">Modifica titolo e artista</string>
+    <string name="song_menu_delete">Elimina brano</string>
+
+    <!-- Tabs -->
+    <string name="song_tab_loops">Loop (%1$d)</string>
+    <string name="song_tab_takes">Registra (%1$d)</string>
+    <string name="song_tab_notes">Note</string>
+
+    <!-- Dialogs -->
+    <string name="song_edit_title">Modifica brano</string>
+    <string name="song_field_title">Titolo</string>
+    <string name="song_field_artist">Artista</string>
+    <string name="song_field_name">Nome</string>
+    <string name="song_delete_title">Eliminare il brano?</string>
+    <string name="song_delete_message">\"%1$s\" verrà tolto dalla libreria insieme a loop, note e registrazioni.</string>
+    <string name="song_save_loop">Salva loop</string>
+    <string name="song_loop_name_hint">Nome (es. Ritornello)</string>
+    <string name="song_loop_default_name">Loop %1$d</string>
+    <string name="song_rename_loop_title">Rinomina loop</string>
+    <string name="song_rename_take_title">Rinomina registrazione</string>
+    <string name="song_delete_take_title">Eliminare la registrazione?</string>
+    <string name="song_delete_take_message">\"%1$s\" verrà eliminata definitivamente.</string>
+
+    <!-- Voice/backing separation -->
+    <string name="song_sep_title">Voce e base</string>
+    <string name="song_sep_delete">Elimina separazione</string>
+    <string name="song_sep_background">Puoi usare il telefono o spegnere lo schermo: la separazione continua da sola.</string>
+    <string name="song_stem_voice">Voce</string>
+    <string name="song_stem_backing">Base</string>
+    <string name="song_mix_all">Tutto</string>
+    <string name="song_mix_backing_only">Solo base</string>
+    <string name="song_mix_voice_only">Solo voce</string>
+    <string name="song_sep_other_running">Sto separando un altro brano: quando ha finito puoi separare anche questo.</string>
+    <string name="song_sep_intro">L\'intelligenza artificiale divide la voce dalla musica: togli la voce per cantarci sopra, oppure ascolta solo la voce per impararla.</string>
+    <string name="song_sep_start">Separa voce e base</string>
+    <string name="song_sep_first_download">La prima volta scarica il modello (67 MB, meglio con il Wi-Fi).</string>
+    <!-- %1$d = estimated minutes, %2$d = MB per minute of music -->
+    <string name="song_sep_cost">Richiede circa il doppio della durata del brano (qui circa %1$d min) e circa %2$d MB per minuto di musica. Meglio con il telefono in carica.</string>
+    <!-- %1$d = MB per minute of music (used when the song length is unknown) -->
+    <string name="song_sep_cost_no_duration">Richiede circa il doppio della durata del brano e circa %1$d MB per minuto di musica. Meglio con il telefono in carica.</string>
+    <string name="song_sep_delete_title">Eliminare la separazione?</string>
+    <string name="song_sep_delete_message">Liberi %1$d MB. Il brano originale resta; potrai separarlo di nuovo quando vuoi.</string>
+
+    <!-- Loop A–B -->
+    <string name="song_loop_hint">Premi A all\'inizio e B alla fine del passaggio da ripetere. Premili di nuovo per toglierli.</string>
+    <string name="song_loop_press_b">premi B</string>
+    <string name="song_loop_clear">Togli</string>
+    <string name="song_loops_empty">Nessun loop salvato. Imposta A e B, poi premi il dischetto per salvare il passaggio con un nome (es. \"Ritornello\").</string>
+    <string name="song_loop_options">Opzioni loop</string>
+    <string name="song_rename">Rinomina</string>
+    <string name="song_share">Condividi</string>
+    <string name="song_delete">Elimina</string>
+
+    <!-- Takes -->
+    <string name="song_play_backing_while_recording">Suona la base mentre registro</string>
+    <string name="song_headphones_hint">Usa le cuffie: così il microfono sente solo la tua voce.</string>
+    <string name="song_record_voice_only_hint">Registra solo la tua voce.</string>
+    <string name="song_mic_permission_needed">Serve il permesso del microfono per registrare.</string>
+    <string name="song_takes_empty">Nessuna registrazione. Registrati mentre canti o suoni, poi riascoltati da solo o sopra la base.</string>
+    <string name="song_record">Registra</string>
+    <string name="song_stop_recording">Ferma registrazione</string>
+    <string name="song_recording_elapsed">Registrazione… %1$s</string>
+    <string name="song_recording_with_backing">con la base</string>
+    <string name="song_recording_voice_only">solo voce</string>
+    <string name="song_take_options">Opzioni registrazione</string>
+    <!-- %1$d = speed of the backing in percent -->
+    <string name="song_take_backing_speed">base %1$d%%</string>
+    <string name="song_listen">Ascolta</string>
+    <string name="song_with_backing">Con la base</string>
+    <string name="song_voice_sync">Sincronia voce: %1$d ms</string>
+    <string name="song_voice_earlier">Voce prima</string>
+    <string name="song_voice_later">Voce dopo</string>
+
+    <!-- Notes -->
+    <string name="song_notes_placeholder">Appunti, accordi, testo della canzone…</string>
+    <string name="song_notes_autosave">Le note si salvano da sole.</string>
+
+    <!-- Player controls -->
+    <string name="player_back_5s">Indietro 5 secondi</string>
+    <string name="player_forward_5s">Avanti 5 secondi</string>
+    <string name="player_play">Riproduci</string>
+    <string name="player_pause">Pausa</string>
+    <string name="player_percent">%1$d%%</string>
+    <string name="player_speed">Velocità</string>
+    <string name="player_speed_slower">più lento, stesse note</string>
+    <string name="player_speed_faster">più veloce, stesse note</string>
+    <string name="player_original">originale</string>
+    <string name="player_key">Tonalità</string>
+    <!-- %1$s = signed number of semitones, e.g. "+2" -->
+    <string name="player_semitones">%1$s st</string>
+    <string name="player_key_higher">più acuta, stessa velocità</string>
+    <string name="player_key_lower">più grave, stessa velocità</string>
+    <string name="player_fine_only">solo intonazione fine</string>
+    <string name="player_fine_tuning">Intonazione fine</string>
+    <!-- %1$s = signed number of cents, e.g. "+5" -->
+    <plurals name="player_cents">
+        <item quantity="one">%1$s cent</item>
+        <item quantity="many">%1$s cent</item>
+        <item quantity="other">%1$s cent</item>
+    </plurals>
+    <string name="player_reset_original">Torna all\'originale</string>
+    <!-- %1$s = name of the control, e.g. "Velocità" -->
+    <string name="player_decrease">Diminuisci %1$s</string>
+    <string name="player_increase">Aumenta %1$s</string>
+    <string name="player_marker_set">Metti %1$s qui</string>
+    <string name="player_marker_remove">Togli %1$s</string>
+</resources>

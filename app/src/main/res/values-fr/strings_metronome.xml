@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts of the metronome screen. -->
+<resources>
+    <string name="metronome_dots_hint">Touchez un point : accent → normal → muet</string>
+    <string name="metronome_slower">Ralentir</string>
+    <string name="metronome_faster">Accélérer</string>
+    <string name="metronome_tap">Tap</string>
+    <string name="metronome_start">Démarrer</string>
+    <string name="metronome_bar_number">mesure %1$d</string>
+    <string name="metronome_target">objectif %1$d</string>
+    <string name="metronome_signature">Signature rythmique</string>
+    <string name="metronome_beats_per_bar">Temps par mesure</string>
+    <string name="metronome_fewer_beats">Moins de temps</string>
+    <string name="metronome_more_beats">Plus de temps</string>
+    <string name="metronome_note_unit">Unité</string>
+    <string name="metronome_subdivision">Subdivision</string>
+    <string name="metronome_sub_none">Aucune</string>
+    <string name="metronome_sub_eighths">Croches</string>
+    <string name="metronome_sub_triplets">Triolets</string>
+    <string name="metronome_sub_sixteenths">Doubles croches</string>
+    <string name="metronome_sound">Son</string>
+    <string name="metronome_sound_classic">Classique</string>
+    <string name="metronome_sound_wood">Bois</string>
+    <string name="metronome_sound_beep">Bip</string>
+    <string name="metronome_sound_clave">Claves</string>
+    <string name="metronome_volume">Volume</string>
+    <string name="metronome_trainer">Accélération progressive</string>
+    <string name="metronome_trainer_intro">Pour vous entraîner : le métronome accélère tout seul, petit à petit.</string>
+    <!-- %3$s is metronome_trainer_every_bars ("toutes les 4 mesures"). -->
+    <string name="metronome_trainer_summary">Commence à %1$d et monte de %2$d BPM %3$s, jusqu\'à %4$d.</string>
+    <string name="metronome_trainer_every_bar">à chaque mesure</string>
+    <!-- Used from 2 bars up. -->
+    <plurals name="metronome_trainer_every_bars">
+        <item quantity="one">toutes les %d mesures</item>
+        <item quantity="many">toutes les %d mesures</item>
+        <item quantity="other">toutes les %d mesures</item>
+    </plurals>
+    <string name="metronome_trainer_step">Palier</string>
+    <string name="metronome_trainer_every">Toutes les</string>
+    <string name="metronome_trainer_up_to">Jusqu\'à</string>
+    <plurals name="metronome_bars">
+        <item quantity="one">%d mesure</item>
+        <item quantity="many">%d mesures</item>
+        <item quantity="other">%d mesures</item>
+    </plurals>
+    <string name="metronome_decrease">Diminuer %1$s</string>
+    <string name="metronome_increase">Augmenter %1$s</string>
+</resources>

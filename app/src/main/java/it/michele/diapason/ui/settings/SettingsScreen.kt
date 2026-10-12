@@ -1,5 +1,9 @@
 package it.michele.diapason.ui.settings
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,7 +21,9 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
@@ -32,12 +38,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import it.michele.diapason.R
 import it.michele.diapason.audio.pitch.Accidentals
+import it.michele.diapason.audio.pitch.NoteMath
 import it.michele.diapason.audio.pitch.NoteNaming
 import it.michele.diapason.audio.pitch.OctaveNumbering
 import it.michele.diapason.audio.recorder.RecordingFormat
+import it.michele.diapason.data.AppLanguage
 import it.michele.diapason.data.AppSettings
 import it.michele.diapason.data.SettingsRepository
 import it.michele.diapason.ui.components.rememberAppSettings
@@ -55,8 +65,8 @@ fun SettingsScreen(onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(4.dp)) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Indietro") }
-            Text("Impostazioni", style = MaterialTheme.typography.titleLarge)
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.settings_back)) }
+            Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.titleLarge)
         }
         Column(
             Modifier
@@ -64,111 +74,144 @@ fun SettingsScreen(onBack: () -> Unit) {
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Section("Nomi delle note") {
+            Section(stringResource(R.string.settings_language)) {
+                LanguageChoice()
+            }
+
+            val noteC = NoteMath.label(60, nf).name
+            val noteA = NoteMath.label(69, nf).name
+            Section(stringResource(R.string.settings_notes)) {
                 Choice(
-                    "Sistema",
-                    listOf(NoteNaming.SOLFEGE to "Do Re Mi", NoteNaming.LETTERS to "C D E"),
+                    stringResource(R.string.settings_naming),
+                    listOf(NoteNaming.SOLFEGE to stringResource(R.string.settings_solfege), NoteNaming.LETTERS to stringResource(R.string.settings_letters)),
                     nf.naming,
                 ) { v -> update { it.copy(noteFormat = it.noteFormat.copy(naming = v)) } }
                 Choice(
-                    "Alterazioni",
-                    listOf(Accidentals.SHARPS to "Diesis ♯", Accidentals.FLATS to "Bemolle ♭"),
+                    stringResource(R.string.settings_accidentals),
+                    listOf(Accidentals.SHARPS to stringResource(R.string.settings_sharps), Accidentals.FLATS to stringResource(R.string.settings_flats)),
                     nf.accidentals,
                 ) { v -> update { it.copy(noteFormat = it.noteFormat.copy(accidentals = v)) } }
                 Choice(
-                    "Numero di ottava",
-                    listOf(OctaveNumbering.SCIENTIFIC to "Do centrale = Do4", OctaveNumbering.FRANCO_BELGIAN to "Do centrale = Do3"),
+                    stringResource(R.string.settings_octave),
+                    listOf(
+                        OctaveNumbering.SCIENTIFIC to stringResource(R.string.settings_octave_scientific, noteC),
+                        OctaveNumbering.FRANCO_BELGIAN to stringResource(R.string.settings_octave_franco, noteC),
+                    ),
                     nf.octaves,
                 ) { v -> update { it.copy(noteFormat = it.noteFormat.copy(octaves = v)) } }
-                Hint(
-                    "Do4 è l'uso internazionale. Do3 è l'indice tradizionale italiano/francese: " +
-                        "con questa scelta il La a 440 Hz si chiama La3.",
-                )
+                Hint(stringResource(R.string.settings_octave_hint, noteC, noteA))
             }
 
-            Section("Accordatore") {
+            Section(stringResource(R.string.settings_tuner)) {
                 Stepper(
-                    label = "La di riferimento",
+                    label = stringResource(R.string.settings_reference, noteA),
                     value = "${formatHz(settings.a4)} Hz",
                     onMinus = { update { it.copy(a4 = (it.a4 - 1).coerceAtLeast(415.0)) } },
                     onPlus = { update { it.copy(a4 = (it.a4 + 1).coerceAtMost(466.0)) } },
                 )
                 SliderSetting(
-                    label = "Considera intonato entro",
-                    valueText = "±${settings.tunerToleranceCents} cent",
+                    label = stringResource(R.string.settings_tuner_tolerance),
+                    valueText = stringResource(R.string.settings_cents_value, settings.tunerToleranceCents),
                     value = settings.tunerToleranceCents.toFloat(),
                     range = 1f..10f,
                     steps = 8,
                 ) { v -> update { it.copy(tunerToleranceCents = v.roundToInt()) } }
             }
 
-            Section("Voce e microfono") {
+            Section(stringResource(R.string.settings_voice)) {
                 SliderSetting(
-                    label = "Nota cantata intonata entro",
-                    valueText = "±${settings.voiceToleranceCents} cent",
+                    label = stringResource(R.string.settings_voice_tolerance),
+                    valueText = stringResource(R.string.settings_cents_value, settings.voiceToleranceCents),
                     value = settings.voiceToleranceCents.toFloat(),
                     range = 5f..35f,
                     steps = 5,
                 ) { v -> update { it.copy(voiceToleranceCents = v.roundToInt()) } }
                 SliderSetting(
-                    label = "Sensibilità del microfono",
-                    valueText = when {
-                        settings.micGateDb <= -62 -> "alta"
-                        settings.micGateDb <= -48 -> "media"
-                        else -> "bassa"
-                    },
+                    label = stringResource(R.string.settings_sensitivity),
+                    valueText = stringResource(
+                        when {
+                            settings.micGateDb <= -62 -> R.string.settings_sensitivity_high
+                            settings.micGateDb <= -48 -> R.string.settings_sensitivity_medium
+                            else -> R.string.settings_sensitivity_low
+                        },
+                    ),
                     // The slider goes up with sensitivity, which means a lower noise gate.
                     value = (-settings.micGateDb).toFloat(),
                     range = 35f..75f,
                     steps = 7,
                 ) { v -> update { it.copy(micGateDb = -v.roundToInt()) } }
-                Hint("Abbassa la sensibilità se l'app reagisce ai rumori di fondo; alzala se non sente suoni deboli.")
+                Hint(stringResource(R.string.settings_sensitivity_hint))
             }
 
-            Section("Player") {
+            Section(stringResource(R.string.settings_player)) {
                 Choice(
-                    "Qualità del rallentamento",
-                    listOf(true to "Massima", false to "Risparmio batteria"),
+                    stringResource(R.string.settings_stretch_quality),
+                    listOf(true to stringResource(R.string.settings_quality_best), false to stringResource(R.string.settings_quality_battery)),
                     settings.highQualityStretch,
                 ) { v -> update { it.copy(highQualityStretch = v) } }
-                Hint("\"Massima\" suona meglio, soprattutto su voci e mix completi, ma consuma più batteria. Vale dal prossimo brano o salto nel brano.")
+                Hint(stringResource(R.string.settings_quality_hint))
                 SwitchSetting(
-                    label = "Mantieni il timbro della voce",
-                    description = "Quando cambi tonalità, la voce non suona \"da cartone animato\".",
+                    label = stringResource(R.string.settings_formants),
+                    description = stringResource(R.string.settings_formants_desc),
                     checked = settings.preserveFormants,
                 ) { v -> update { it.copy(preserveFormants = v) } }
             }
 
-            Section("Registratore") {
+            Section(stringResource(R.string.settings_recorder)) {
                 Choice(
-                    "Formato delle nuove registrazioni",
-                    listOf(RecordingFormat.FLAC to "FLAC (senza perdita)", RecordingFormat.M4A to "M4A (leggero)"),
+                    stringResource(R.string.settings_rec_format),
+                    listOf(RecordingFormat.FLAC to stringResource(R.string.settings_rec_flac), RecordingFormat.M4A to stringResource(R.string.settings_rec_m4a)),
                     settings.recordingFormat,
                 ) { v -> update { it.copy(recordingFormat = v) } }
-                Hint(
-                    "FLAC conserva ogni dettaglio (circa 10 MB al minuto) e resta leggibile anche se il telefono si spegne " +
-                        "durante la registrazione. M4A occupa circa 2 MB al minuto.",
-                )
+                Hint(stringResource(R.string.settings_rec_hint))
             }
 
-            Section("Schermo") {
+            Section(stringResource(R.string.settings_screen)) {
                 SwitchSetting(
-                    label = "Tieni lo schermo acceso",
-                    description = "In accordatore, voce e metronomo lo schermo non si spegne.",
+                    label = stringResource(R.string.settings_screen_on),
+                    description = stringResource(R.string.settings_screen_on_desc),
                     checked = settings.keepScreenOn,
                 ) { v -> update { it.copy(keepScreenOn = v) } }
             }
 
-            Section("Informazioni") {
-                Text("Diapason 1.0", fontWeight = FontWeight.Medium)
-                Hint(
-                    "Rallentamento e tonalità: Rubber Band Library (GPL). Lettura dei formati audio: " +
-                        "AndroidX Media3 ed FFmpeg (LGPL). App per uso personale.",
-                )
+            Section(stringResource(R.string.settings_about)) {
+                val version = remember {
+                    runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
+                }
+                Text(stringResource(R.string.settings_version, version), fontWeight = FontWeight.Medium)
+                Hint(stringResource(R.string.settings_licence))
+                Hint(stringResource(R.string.settings_credits))
             }
             Spacer(Modifier.height(24.dp))
         }
     }
+}
+
+/** Phone language or a fixed one; names are written in their own language, as is customary. */
+@Composable
+private fun LanguageChoice() {
+    val context = LocalContext.current
+    val current = remember { AppLanguage.current(context) }
+    val names = mapOf("" to stringResource(R.string.settings_language_auto), "it" to "Italiano", "en" to "English", "fr" to "Français")
+    Column {
+        AppLanguage.CHOICES.forEach { tag ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = tag != current) { context.findActivity()?.let { AppLanguage.set(it, tag) } },
+            ) {
+                RadioButton(selected = tag == current, onClick = null, modifier = Modifier.padding(8.dp))
+                Text(names.getValue(tag))
+            }
+        }
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 private fun formatHz(hz: Double) = if (hz % 1.0 == 0.0) hz.toInt().toString() else "%.1f".format(hz)

@@ -25,10 +25,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import it.michele.diapason.R
 
 /** Asks for one or two lines of text (e.g. a folder name, or title + artist). */
 @Composable
@@ -38,7 +40,7 @@ fun TextInputDialog(
     initial: String = "",
     secondLabel: String? = null,
     secondInitial: String = "",
-    confirmText: String = "Salva",
+    confirmText: String = stringResource(R.string.common_save),
     onDismiss: () -> Unit,
     onConfirm: (String, String) -> Unit,
 ) {
@@ -82,7 +84,7 @@ fun TextInputDialog(
                 enabled = first.text.isNotBlank(),
             ) { Text(confirmText) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
 
@@ -90,7 +92,7 @@ fun TextInputDialog(
 fun ConfirmDialog(
     title: String,
     message: String,
-    confirmText: String = "Elimina",
+    confirmText: String = stringResource(R.string.common_delete),
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
@@ -101,7 +103,7 @@ fun ConfirmDialog(
         confirmButton = {
             TextButton(onClick = onConfirm) { Text(confirmText, color = MaterialTheme.colorScheme.error) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
 
@@ -144,8 +146,8 @@ fun <T> MultiChoiceDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onConfirm(checked) }) { Text("Fatto") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } },
+        confirmButton = { TextButton(onClick = { onConfirm(checked) }) { Text(stringResource(R.string.common_done)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
 

@@ -42,6 +42,8 @@ data class Song(
     /** Mixer volumes (0..1) used when the song has stems. */
     val voiceVolume: Float = 1f,
     val baseVolume: Float = 1f,
+    /** Lyrics, chords, scores: PDFs or photos attached to the song. */
+    val documents: List<SongDocument> = emptyList(),
 ) {
     val pitchScale: Double get() = pitchScale(semitones, cents)
 }
@@ -79,6 +81,18 @@ data class Take(
         const val DEFAULT_SYNC_OFFSET_MS = 150L
     }
 }
+
+/** A PDF or a picture attached to a song (private copy, like the audio). */
+@Serializable
+data class SongDocument(
+    val id: String,
+    val name: String,
+    val fileName: String,
+    val isPdf: Boolean,
+    val addedAt: Long,
+    /** Auto-scroll speed last used for this document, in screen heights per minute. */
+    val scrollSpeed: Float = 1f,
+)
 
 /** A recording made with the recorder screen. */
 @Serializable

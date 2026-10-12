@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts of the Voice tab: live note, recorder and recordings. -->
+<resources>
+    <!-- Live page -->
+    <string name="voice_recordings_button">Enregistrements (%1$d)</string>
+    <string name="voice_mic_reason">Pour afficher la note que vous chantez et pour vous enregistrer, l\'app a besoin du micro. Rien n\'est envoyé : les enregistrements restent sur le téléphone.</string>
+    <string name="voice_discard_title">Abandonner l\'enregistrement ?</string>
+    <string name="voice_discard_message">Ce que vous avez enregistré jusqu\'ici sera supprimé.</string>
+    <string name="voice_discard">Abandonner</string>
+    <string name="voice_in_tune">juste</string>
+    <string name="voice_flat">trop bas</string>
+    <string name="voice_sharp">trop haut</string>
+    <string name="voice_sing_prompt">Chantez une note…</string>
+    <string name="voice_target_hint">Touchez une ligne du graphique pour choisir la note à chanter</string>
+    <string name="voice_target_choose">Choisir</string>
+    <string name="voice_target_label">À chanter</string>
+    <string name="voice_semitone_down">Un demi-ton plus bas</string>
+    <string name="voice_semitone_up">Un demi-ton plus haut</string>
+    <string name="voice_play_note">Écouter la note</string>
+    <string name="voice_clear_target">Retirer la note</string>
+    <string name="voice_range">"Tessiture : %1$s – %2$s  (%3$s)"</string>
+    <plurals name="voice_range_semitones">
+        <item quantity="one">%d demi-ton</item>
+        <item quantity="many">%d demi-tons</item>
+        <item quantity="other">%d demi-tons</item>
+    </plurals>
+    <string name="voice_range_empty">Tessiture : tenez une note pour la mesurer</string>
+    <string name="voice_range_reset">Effacer</string>
+
+    <!-- Recorder bar and microphone dialog -->
+    <string name="voice_rec_start">Enregistrer</string>
+    <string name="voice_rec_stop">Arrêter et enregistrer</string>
+    <string name="voice_rec_paused">En pause</string>
+    <string name="voice_rec_status">Enregistrement · %1$s</string>
+    <string name="voice_rec_hint">Appuyez pour vous enregistrer</string>
+    <string name="voice_rec_pause">Pause</string>
+    <string name="voice_rec_resume">Reprendre</string>
+    <string name="voice_mic">Micro</string>
+    <string name="voice_mic_stereo">stéréo</string>
+    <string name="voice_mic_mono">mono</string>
+    <string name="voice_mic_gain">Gain : +%1$d dB</string>
+    <string name="voice_mic_gain_hint">Augmentez-le si la barre de niveau reste basse ; baissez-le si elle devient rouge.</string>
+    <string name="voice_mic_input">Entrée</string>
+    <string name="voice_size_mb">%1$.1f Mo</string>
+    <string name="voice_size_kb">%1$d ko</string>
+
+    <!-- Recordings list and player -->
+    <string name="recordings_back">Retour</string>
+    <string name="recordings_options">Options</string>
+    <string name="recordings_rename">Renommer</string>
+    <string name="recordings_share">Partager</string>
+    <string name="recordings_add_to_library">Ajouter à la Bibliothèque</string>
+    <string name="recordings_delete">Supprimer</string>
+    <string name="recordings_rename_title">Renommer l\'enregistrement</string>
+    <string name="recordings_name">Nom</string>
+    <string name="recordings_delete_title">Supprimer l\'enregistrement ?</string>
+    <string name="recordings_delete_message">\"%1$s\" sera supprimé définitivement.</string>
+    <string name="recordings_title">Mes enregistrements</string>
+    <string name="recordings_empty">Aucun enregistrement. Revenez en arrière et appuyez sur le bouton rouge pour vous enregistrer.</string>
+    <string name="recordings_analysing">Analyse des notes…</string>
+    <string name="recordings_no_notes">Aucune note trouvée dans cet enregistrement.</string>
+    <string name="recordings_back_5s">Reculer de 5 secondes</string>
+    <string name="recordings_forward_5s">Avancer de 5 secondes</string>
+    <string name="recordings_play">Lire</string>
+    <string name="recordings_pause">Pause</string>
+    <string name="recordings_added_to_library">\"%1$s\" est dans la Bibliothèque : vous pouvez le ralentir et utiliser des boucles.</string>
+</resources>

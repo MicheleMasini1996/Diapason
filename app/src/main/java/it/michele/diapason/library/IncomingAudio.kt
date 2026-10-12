@@ -16,3 +16,18 @@ object IncomingAudio {
 
     fun take(): List<Uri> = _uris.value.also { _uris.value = emptyList() }
 }
+
+/** PDFs shared with the app, waiting for the user to pick the song they belong to. */
+object IncomingDocuments {
+    private val _uris = MutableStateFlow<List<Uri>>(emptyList())
+    val uris: StateFlow<List<Uri>> = _uris.asStateFlow()
+
+    fun offer(uris: List<Uri>) {
+        if (uris.isNotEmpty()) _uris.value = _uris.value + uris
+    }
+
+    /** The oldest waiting PDF is handled (attached or dismissed). */
+    fun done() {
+        _uris.value = _uris.value.drop(1)
+    }
+}

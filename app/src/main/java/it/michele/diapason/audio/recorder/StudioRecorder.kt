@@ -1,6 +1,7 @@
 package it.michele.diapason.audio.recorder
 
 import android.content.Context
+import it.michele.diapason.R
 import it.michele.diapason.data.SettingsRepository
 import it.michele.diapason.library.LibraryRepository
 import it.michele.diapason.library.Recording
@@ -10,9 +11,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
-import java.text.SimpleDateFormat
+import java.text.DateFormat
 import java.util.Date
-import java.util.Locale
 
 /** Free recordings of the "Registra" screen: starts them and files them in the library. */
 class StudioRecorder private constructor(context: Context) {
@@ -51,8 +51,10 @@ class StudioRecorder private constructor(context: Context) {
         }
     }
 
-    private fun defaultName(time: Long) =
-        "Registrazione " + SimpleDateFormat("d MMM HH:mm", Locale.ITALIAN).format(Date(time))
+    private fun defaultName(time: Long) = appContext.getString(
+        R.string.rec_default_name,
+        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(time)),
+    )
 
     companion object {
         private const val MIN_DURATION_MS = 500L

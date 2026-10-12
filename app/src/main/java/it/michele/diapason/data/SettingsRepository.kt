@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import it.michele.diapason.audio.pitch.NoteFormat
+import it.michele.diapason.audio.pitch.NoteNaming
 import it.michele.diapason.audio.recorder.RecordingFormat
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -62,11 +63,15 @@ class SettingsRepository private constructor(private val context: Context) {
 
     private fun read(p: Preferences): AppSettings {
         val d = AppSettings()
+        // Until the user picks, note names follow the language: Do Re Mi in Italian and French, C D E otherwise.
+        val language = AppLanguage.effective(context)
+        val defaultNaming = if (language == "it" || language == "fr") NoteNaming.SOLFEGE else NoteNaming.LETTERS
         return AppSettings(
             noteFormat = NoteFormat(
-                naming = enumOr(p[NAMING], d.noteFormat.naming),
+                naming = enumOr(p[NAMING], defaultNaming),
                 accidentals = enumOr(p[ACCIDENTALS], d.noteFormat.accidentals),
                 octaves = enumOr(p[OCTAVES], d.noteFormat.octaves),
+                frenchSpelling = language == "fr",
             ),
             a4 = p[A4] ?: d.a4,
             tunerToleranceCents = p[TUNER_TOL] ?: d.tunerToleranceCents,

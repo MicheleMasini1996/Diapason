@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import it.michele.diapason.R
 import it.michele.diapason.audio.mic.PitchTrack
 import it.michele.diapason.audio.recorder.InputDevice
 import it.michele.diapason.audio.recorder.RecorderEngine
@@ -102,7 +103,7 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
     fun record() {
         stopPlayback()
         viewModelScope.launch {
-            if (!studio.start()) _message.value = "Non riesco ad avviare la registrazione: il microfono è occupato?"
+            if (!studio.start()) _message.value = getApplication<Application>().getString(R.string.rec_error_busy)
         }
     }
 
@@ -167,7 +168,7 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
     fun addToLibrary(recording: Recording) {
         viewModelScope.launch {
             repository.recordingToSong(recording)
-            _message.value = "\"${recording.name}\" è nella Libreria: puoi rallentarla e usare i loop."
+            _message.value = getApplication<Application>().getString(R.string.recordings_added_to_library, recording.name)
         }
     }
 

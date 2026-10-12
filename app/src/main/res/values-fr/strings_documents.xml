@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lyrics and chords documents (PDF, photos) and their reader. -->
+<resources>
+    <string name="docs_tab">Paroles (%1$d)</string>
+    <string name="docs_add">Ajouter un PDF ou une photo</string>
+    <string name="docs_empty">Ajoutez les paroles, les accords ou la partition de ce morceau : un PDF, ou la photo d\'une feuille manuscrite. Vous pouvez les lire pendant que le morceau joue, même ralenti.</string>
+    <string name="docs_kind_pdf">PDF</string>
+    <string name="docs_kind_photo">Photo</string>
+    <string name="docs_rename_title">Renommer</string>
+    <string name="docs_name">Nom</string>
+    <string name="docs_delete_title">Retirer ce document ?</string>
+    <string name="docs_delete_message">« %1$s » sera retiré du morceau. Le fichier d\'origine sur le téléphone n\'est pas modifié.</string>
+    <string name="docs_options">Options du document</string>
+    <string name="docs_rename">Renommer</string>
+    <string name="docs_remove">Retirer</string>
+    <string name="docs_import_failed">Ce fichier n\'est ni un PDF ni une image.</string>
+    <string name="docs_back">Retour au morceau</string>
+    <string name="docs_invert">Inverser les couleurs</string>
+    <string name="docs_auto_scroll">Défilement automatique</string>
+    <string name="docs_speed">Vitesse de défilement</string>
+    <string name="docs_slower">Plus lent</string>
+    <string name="docs_faster">Plus rapide</string>
+    <string name="docs_back5">Reculer de 5 secondes</string>
+    <string name="docs_play">Lire</string>
+    <string name="docs_pause">Pause</string>
+    <string name="docs_attach_title">À quel morceau associer « %1$s » ?</string>
+    <string name="docs_attach_none">Votre bibliothèque est vide : ajoutez d\'abord le morceau, puis rouvrez le PDF.</string>
+    <string name="docs_attached">Associé à « %1$s ».</string>
+</resources>

@@ -47,12 +47,14 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.michele.diapason.R
 import it.michele.diapason.audio.pitch.NoteMath
 import it.michele.diapason.library.Recording
 import it.michele.diapason.ui.components.ConfirmDialog
@@ -83,7 +85,7 @@ private fun PageHeader(title: String, onBack: () -> Unit, actions: @Composable (
             .fillMaxWidth()
             .padding(horizontal = 4.dp, vertical = 4.dp),
     ) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Indietro") }
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.recordings_back)) }
         Text(
             title,
             style = MaterialTheme.typography.titleLarge,
@@ -102,18 +104,18 @@ private fun RecordingMenu(vm: RecordingsViewModel, recording: Recording, onDialo
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "Opzioni") }
+        IconButton(onClick = { open = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.recordings_options)) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text("Rinomina") }, onClick = { open = false; onDialog(RecordingDialog.Rename(recording)) })
+            DropdownMenuItem(text = { Text(stringResource(R.string.recordings_rename)) }, onClick = { open = false; onDialog(RecordingDialog.Rename(recording)) })
             DropdownMenuItem(
-                text = { Text("Condividi") },
+                text = { Text(stringResource(R.string.recordings_share)) },
                 onClick = {
                     open = false
                     scope.launch { context.shareAudioFile(vm.fileOf(recording), recording.name) }
                 },
             )
-            DropdownMenuItem(text = { Text("Aggiungi alla Libreria") }, onClick = { open = false; vm.addToLibrary(recording) })
-            DropdownMenuItem(text = { Text("Elimina") }, onClick = { open = false; onDialog(RecordingDialog.Delete(recording)) })
+            DropdownMenuItem(text = { Text(stringResource(R.string.recordings_add_to_library)) }, onClick = { open = false; vm.addToLibrary(recording) })
+            DropdownMenuItem(text = { Text(stringResource(R.string.recordings_delete)) }, onClick = { open = false; onDialog(RecordingDialog.Delete(recording)) })
         }
     }
 }
@@ -123,22 +125,23 @@ private fun RecordingDialogs(vm: RecordingsViewModel, dialog: RecordingDialog?, 
     when (dialog) {
         null -> Unit
         is RecordingDialog.Rename -> TextInputDialog(
-            title = "Rinomina registrazione",
-            label = "Nome",
+            title = stringResource(R.string.recordings_rename_title),
+            label = stringResource(R.string.recordings_name),
             initial = dialog.recording.name,
             onDismiss = onDone,
             onConfirm = { name, _ -> vm.rename(dialog.recording, name); onDone() },
         )
         is RecordingDialog.Delete -> ConfirmDialog(
-            title = "Eliminare la registrazione?",
-            message = "\"${dialog.recording.name}\" verrà eliminata definitivamente.",
+            title = stringResource(R.string.recordings_delete_title),
+            message = stringResource(R.string.recordings_delete_message, dialog.recording.name),
             onDismiss = onDone,
             onConfirm = { vm.delete(dialog.recording); onDone() },
         )
     }
 }
 
-private fun describe(recording: Recording) = listOf(
+@Composable
+private fun describe(recording: Recording): String = listOf(
     DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(recording.createdAt)),
     formatTime(recording.durationMs),
     formatSize(recording.sizeBytes),
@@ -151,10 +154,10 @@ fun RecordingsListPage(vm: RecordingsViewModel) {
     val recordings by vm.recordings.collectAsStateWithLifecycle()
     var dialog by remember { mutableStateOf<RecordingDialog?>(null) }
     Column(Modifier.fillMaxSize()) {
-        PageHeader("Le mie registrazioni", onBack = vm::showLive)
+        PageHeader(stringResource(R.string.recordings_title), onBack = vm::showLive)
         if (recordings.isEmpty()) {
             Text(
-                "Nessuna registrazione. Torna indietro e premi il pulsante rosso per registrarti.",
+                stringResource(R.string.recordings_empty),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -257,9 +260,9 @@ fun RecordingPlayerPage(vm: RecordingsViewModel, recordingId: String) {
                 if (analysing) {
                     CircularProgressIndicator()
                     Spacer(Modifier.height(12.dp))
-                    Text("Analizzo le note…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.recordings_analysing), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
-                    Text("Nessuna nota trovata in questa registrazione.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.recordings_no_notes), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -273,7 +276,7 @@ fun RecordingPlayerPage(vm: RecordingsViewModel, recordingId: String) {
                 .padding(bottom = 12.dp),
         ) {
             IconButton(onClick = { vm.seekBy(-5_000) }, modifier = Modifier.size(56.dp)) {
-                Icon(Icons.Outlined.Replay5, contentDescription = "Indietro 5 secondi", modifier = Modifier.size(32.dp))
+                Icon(Icons.Outlined.Replay5, contentDescription = stringResource(R.string.recordings_back_5s), modifier = Modifier.size(32.dp))
             }
             FilledIconButton(
                 onClick = vm::togglePlay,
@@ -282,12 +285,12 @@ fun RecordingPlayerPage(vm: RecordingsViewModel, recordingId: String) {
             ) {
                 Icon(
                     if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = if (isPlaying) "Pausa" else "Riproduci",
+                    contentDescription = stringResource(if (isPlaying) R.string.recordings_pause else R.string.recordings_play),
                     modifier = Modifier.size(38.dp),
                 )
             }
             IconButton(onClick = { vm.seekBy(5_000) }, modifier = Modifier.size(56.dp)) {
-                Icon(Icons.Outlined.Forward5, contentDescription = "Avanti 5 secondi", modifier = Modifier.size(32.dp))
+                Icon(Icons.Outlined.Forward5, contentDescription = stringResource(R.string.recordings_forward_5s), modifier = Modifier.size(32.dp))
             }
         }
     }

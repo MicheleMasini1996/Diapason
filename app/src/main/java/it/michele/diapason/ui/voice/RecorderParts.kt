@@ -40,10 +40,12 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.michele.diapason.R
 import it.michele.diapason.audio.recorder.RecorderEngine
 import it.michele.diapason.audio.recorder.RecorderState
 import it.michele.diapason.ui.components.formatTime
@@ -81,7 +83,7 @@ fun RecorderBar(
             ) {
                 Icon(
                     if (state.recording) Icons.Filled.Stop else Icons.Filled.FiberManualRecord,
-                    contentDescription = if (state.recording) "Ferma e salva" else "Registra",
+                    contentDescription = stringResource(if (state.recording) R.string.voice_rec_stop else R.string.voice_rec_start),
                     modifier = Modifier.size(30.dp),
                 )
             }
@@ -90,9 +92,9 @@ fun RecorderBar(
                 Text(
                     when {
                         state.error != null -> state.error
-                        state.recording && state.paused -> "In pausa"
-                        state.recording -> "Registrazione · $formatLabel"
-                        else -> "Premi per registrarti"
+                        state.recording && state.paused -> stringResource(R.string.voice_rec_paused)
+                        state.recording -> stringResource(R.string.voice_rec_status, formatLabel)
+                        else -> stringResource(R.string.voice_rec_hint)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = if (state.error != null) Palette.Bad else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -104,17 +106,17 @@ fun RecorderBar(
                 OutlinedIconButton(onClick = vm::togglePause, modifier = Modifier.size(44.dp)) {
                     Icon(
                         if (state.paused) Icons.Filled.FiberManualRecord else Icons.Filled.Pause,
-                        contentDescription = if (state.paused) "Riprendi" else "Pausa",
+                        contentDescription = stringResource(if (state.paused) R.string.voice_rec_resume else R.string.voice_rec_pause),
                         tint = if (state.paused) Palette.Bad else MaterialTheme.colorScheme.onSurface,
                     )
                 }
                 OutlinedIconButton(onClick = onDiscard, modifier = Modifier.size(44.dp)) {
-                    Icon(Icons.Outlined.Delete, contentDescription = "Scarta")
+                    Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.voice_discard))
                 }
             } else {
                 AssistChip(
                     onClick = { micDialog = true },
-                    label = { Text("Microfono") },
+                    label = { Text(stringResource(R.string.voice_mic)) },
                     leadingIcon = { Icon(Icons.Outlined.Mic, contentDescription = null, modifier = Modifier.size(18.dp)) },
                 )
             }
@@ -139,34 +141,36 @@ private fun RecordingTimer(engine: RecorderEngine, state: RecorderState, frame: 
 private fun MicDialog(vm: RecordingsViewModel, state: RecorderState, formatLabel: String, onDismiss: () -> Unit) {
     val gain by vm.engine.gain.collectAsStateWithLifecycle()
     val inputs = remember { vm.inputs() }
+    val micLabel = stringResource(R.string.voice_mic)
+    val channelsLabel = stringResource(if (state.channels == 2) R.string.voice_mic_stereo else R.string.voice_mic_mono)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Microfono") },
+        title = { Text(micLabel) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     buildString {
-                        append(state.inputName.ifBlank { "Microfono" })
+                        append(state.inputName.ifBlank { micLabel })
                         if (state.sampleRate > 0) append(" · ${state.sampleRate / 1000} kHz")
-                        if (state.channels > 0) append(if (state.channels == 2) " · stereo" else " · mono")
+                        if (state.channels > 0) append(" · $channelsLabel")
                         append(" · $formatLabel")
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text("Guadagno: +${gain.roundToInt()} dB")
+                Text(stringResource(R.string.voice_mic_gain, gain.roundToInt()))
                 Slider(
                     value = gain,
                     onValueChange = { vm.setGain(it.roundToInt().toFloat()) },
                     valueRange = 0f..RecorderEngine.MAX_GAIN_DB,
                 )
                 Text(
-                    "Alzalo se la barra del livello resta bassa; abbassalo se diventa rossa.",
+                    stringResource(R.string.voice_mic_gain_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (inputs.size > 1) {
-                    Text("Ingresso", fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.voice_mic_input), fontWeight = FontWeight.Medium)
                     inputs.forEach { device ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -181,7 +185,7 @@ private fun MicDialog(vm: RecordingsViewModel, state: RecorderState, formatLabel
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Fatto") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_done)) } },
     )
 }
 
@@ -237,8 +241,9 @@ private fun levelToFraction(peak: Float): Float {
     return ((20f * log10(peak) + 60f) / 60f).coerceIn(0f, 1f)
 }
 
-/** "28.4 MB" / "640 kB". */
+/** "28.4 MB" / "640 kB" (units follow the app language). */
+@Composable
 fun formatSize(bytes: Long): String = when {
-    bytes >= 1_000_000 -> "%.1f MB".format(bytes / 1_000_000.0)
-    else -> "${(bytes / 1000).coerceAtLeast(1)} kB"
+    bytes >= 1_000_000 -> stringResource(R.string.voice_size_mb, bytes / 1_000_000.0)
+    else -> stringResource(R.string.voice_size_kb, (bytes / 1000).coerceAtLeast(1))
 }

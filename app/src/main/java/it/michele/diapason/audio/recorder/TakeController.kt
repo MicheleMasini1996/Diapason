@@ -8,6 +8,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import it.michele.diapason.R
 import it.michele.diapason.audio.player.PlayerEngine
 import it.michele.diapason.data.SettingsRepository
 import it.michele.diapason.library.LibraryRepository
@@ -138,7 +139,7 @@ class TakeController private constructor(context: Context) {
             library.updateSong(songId) { song ->
                 val take = Take(
                     id = LibraryRepository.newId(),
-                    name = "Registrazione ${song.takes.size + 1}",
+                    name = appContext.getString(R.string.take_default_name, song.takes.size + 1),
                     fileName = result.file.name,
                     createdAt = System.currentTimeMillis(),
                     durationMs = result.durationMs,

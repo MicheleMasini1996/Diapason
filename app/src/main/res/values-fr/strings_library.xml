@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts of the library: song list, folders, folder page. -->
+<resources>
+    <!-- Sort orders and quick filters -->
+    <string name="library_sort_recent">Récents</string>
+    <string name="library_sort_title">A–Z</string>
+    <string name="library_sort_added">Date d\'ajout</string>
+    <string name="library_sort_label">Trier : %1$s</string>
+    <string name="library_filter_loops">Avec boucles</string>
+    <string name="library_filter_takes">Avec prises</string>
+    <string name="library_filter_stems">Voix séparée</string>
+
+    <!-- Short messages at the bottom of the screen -->
+    <string name="library_msg_added_to_folder">Ajoutés au dossier.</string>
+    <string name="library_msg_read_failed">Impossible de lire le fichier.</string>
+    <string name="library_msg_folder_created">Dossier « %1$s » créé.</string>
+    <string name="library_msg_removed_from_folder">« %1$s » retiré de « %2$s ».</string>
+    <string name="library_put_in_folder">Mettre dans un dossier</string>
+    <string name="library_undo">Annuler</string>
+    <plurals name="library_songs_deleted">
+        <item quantity="one">%d morceau supprimé.</item>
+        <item quantity="many">%d morceaux supprimés.</item>
+        <item quantity="other">%d morceaux supprimés.</item>
+    </plurals>
+    <plurals name="library_files_not_imported">
+        <item quantity="one">%d fichier non importé.</item>
+        <item quantity="many">%d fichiers non importés.</item>
+        <item quantity="other">%d fichiers non importés.</item>
+    </plurals>
+    <plurals name="library_songs_added">
+        <item quantity="one">%d morceau ajouté.</item>
+        <item quantity="many">%d morceaux ajoutés.</item>
+        <item quantity="other">%d morceaux ajoutés.</item>
+    </plurals>
+    <plurals name="library_songs_added_to_folder">
+        <item quantity="one">%d morceau ajouté au dossier.</item>
+        <item quantity="many">%d morceaux ajoutés au dossier.</item>
+        <item quantity="other">%d morceaux ajoutés au dossier.</item>
+    </plurals>
+
+    <!-- Home: header, sections, search -->
+    <string name="library_title">Bibliothèque</string>
+    <string name="library_add">Ajouter</string>
+    <string name="library_add_count">Ajouter (%1$d)</string>
+    <string name="library_add_songs">Ajouter des morceaux</string>
+    <string name="library_settings">Réglages</string>
+    <string name="library_section_songs">Morceaux (%1$d)</string>
+    <string name="library_section_folders">Dossiers (%1$d)</string>
+    <string name="library_importing">Importation %1$d sur %2$d…</string>
+    <string name="library_search_hint">Rechercher titre, artiste ou notes</string>
+    <string name="library_clear_search">Effacer la recherche</string>
+    <string name="library_no_match">Aucun morceau ne correspond à la recherche ou aux filtres.</string>
+    <string name="library_empty_title">Votre bibliothèque est vide.</string>
+    <string name="library_empty_text">Ajoutez les enregistrements sur lesquels vous travaillez : mp3, m4a, wav, flac, ogg, opus et l\'audio des vidéos. Vous pouvez aussi ouvrir un fichier depuis WhatsApp ou le gestionnaire de fichiers avec « Ouvrir avec Diapason ».</string>
+
+    <!-- Selection -->
+    <plurals name="library_selected_count">
+        <item quantity="one">%d sélectionné</item>
+        <item quantity="many">%d sélectionnés</item>
+        <item quantity="other">%d sélectionnés</item>
+    </plurals>
+    <string name="library_clear_selection">Annuler la sélection</string>
+    <string name="library_to_folder">Dans un dossier</string>
+    <string name="library_selected">Sélectionné</string>
+
+    <!-- Folders -->
+    <string name="library_new_folder">Nouveau dossier</string>
+    <string name="library_new_folder_plus">+ Nouveau dossier</string>
+    <string name="library_folders_intro">Les dossiers regroupent les morceaux, par exemple « Concert de mai » ou « Cours de chant ». L\'ordre des morceaux dans un dossier est votre setlist.</string>
+    <string name="library_folder_options">Options du dossier</string>
+    <string name="library_rename">Renommer</string>
+    <string name="library_rename_folder">Renommer le dossier</string>
+    <string name="library_delete_folder">Supprimer le dossier</string>
+    <string name="library_no_folders">Vous n\'avez pas encore de dossier.</string>
+    <plurals name="library_song_count">
+        <item quantity="one">%d morceau</item>
+        <item quantity="many">%d morceaux</item>
+        <item quantity="other">%d morceaux</item>
+    </plurals>
+
+    <!-- Song row and its menu -->
+    <string name="library_badge_loops">boucles enregistrées</string>
+    <string name="library_badge_takes">prises</string>
+    <string name="library_badge_stems">voix séparée</string>
+    <string name="library_badge_speed">vitesse</string>
+    <string name="library_options">Options</string>
+    <string name="library_edit_title_artist">Modifier titre et artiste</string>
+    <string name="library_folders_menu">Dossiers…</string>
+    <string name="library_remove_from">Retirer de « %1$s »</string>
+    <string name="library_delete">Supprimer</string>
+
+    <!-- Mini player -->
+    <string name="library_mini_semitones">%1$s dt</string>
+    <string name="library_mini_loop">boucle</string>
+    <string name="library_play">Lire</string>
+    <string name="library_pause">Pause</string>
+
+    <!-- Dialogs -->
+    <string name="library_folder_name_hint">Nom (ex. Concert de mai)</string>
+    <string name="library_name">Nom</string>
+    <string name="library_create">Créer</string>
+    <string name="library_delete_folder_title">Supprimer le dossier ?</string>
+    <string name="library_delete_folder_msg">Les morceaux restent dans la bibliothèque : seul le dossier « %1$s » est supprimé.</string>
+    <string name="library_edit_song">Modifier le morceau</string>
+    <string name="library_field_title">Titre</string>
+    <string name="library_field_artist">Artiste</string>
+    <string name="library_delete_song_title">Supprimer le morceau ?</string>
+    <string name="library_delete_song_msg">« %1$s » sera retiré de la bibliothèque avec ses boucles, notes et prises. Le fichier d\'origine sur le téléphone n\'est pas modifié.</string>
+    <plurals name="library_delete_songs_title">
+        <item quantity="one">Supprimer %d morceau ?</item>
+        <item quantity="many">Supprimer %d morceaux ?</item>
+        <item quantity="other">Supprimer %d morceaux ?</item>
+    </plurals>
+    <string name="library_delete_songs_msg">Ils seront retirés de la bibliothèque avec leurs boucles, notes et prises. Les fichiers d\'origine sur le téléphone ne sont pas modifiés.</string>
+    <string name="library_song_folders_title">Dossiers de « %1$s »</string>
+    <plurals name="library_put_songs_in_folder">
+        <item quantity="one">Mettre %d morceau dans un dossier</item>
+        <item quantity="many">Mettre %d morceaux dans un dossier</item>
+        <item quantity="other">Mettre %d morceaux dans un dossier</item>
+    </plurals>
+
+    <!-- Folder page (setlist) -->
+    <string name="folder_back">Retour aux dossiers</string>
+    <string name="folder_from_phone">Depuis le téléphone</string>
+    <string name="folder_empty">Le dossier est vide. Utilisez « Ajouter des morceaux » pour les choisir dans la Bibliothèque, ou « Depuis le téléphone » pour en importer de nouveaux directement ici.</string>
+    <string name="folder_drag_hint">Faites glisser ≡ pour changer l\'ordre de la setlist.</string>
+    <string name="folder_drag_handle">Faire glisser pour déplacer</string>
+    <string name="folder_remove">Retirer du dossier</string>
+    <string name="folder_add_to">Ajouter à « %1$s »</string>
+    <string name="folder_picker_empty">La Bibliothèque est vide : importez des morceaux avec « Depuis le téléphone ».</string>
+    <string name="folder_search">Rechercher</string>
+    <string name="folder_already_in">déjà dans le dossier</string>
+</resources>

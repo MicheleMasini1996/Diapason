@@ -22,6 +22,8 @@ data class NoteFormat(
     val naming: NoteNaming = NoteNaming.SOLFEGE,
     val accidentals: Accidentals = Accidentals.SHARPS,
     val octaves: OctaveNumbering = OctaveNumbering.SCIENTIFIC,
+    /** French writes "Ré" where Italian writes "Re" (set from the app language). */
+    val frenchSpelling: Boolean = false,
 )
 
 /** A note name split in parts, so the UI can draw the octave smaller. */
@@ -36,6 +38,8 @@ data class NoteLabel(val name: String, val octave: Int) {
 object NoteMath {
     private val SOLFEGE_SHARP = arrayOf("Do", "Do♯", "Re", "Re♯", "Mi", "Fa", "Fa♯", "Sol", "Sol♯", "La", "La♯", "Si")
     private val SOLFEGE_FLAT = arrayOf("Do", "Re♭", "Re", "Mi♭", "Mi", "Fa", "Sol♭", "Sol", "La♭", "La", "Si♭", "Si")
+    private val SOLFEGE_SHARP_FR = SOLFEGE_SHARP.map { it.replace("Re", "Ré") }.toTypedArray()
+    private val SOLFEGE_FLAT_FR = SOLFEGE_FLAT.map { it.replace("Re", "Ré") }.toTypedArray()
     private val LETTER_SHARP = arrayOf("C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B")
     private val LETTER_FLAT = arrayOf("C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B")
 
@@ -57,7 +61,12 @@ object NoteMath {
     fun label(midi: Int, format: NoteFormat): NoteLabel {
         val pitchClass = Math.floorMod(midi, 12)
         val names = when (format.naming) {
-            NoteNaming.SOLFEGE -> if (format.accidentals == Accidentals.SHARPS) SOLFEGE_SHARP else SOLFEGE_FLAT
+            NoteNaming.SOLFEGE -> when {
+                format.frenchSpelling && format.accidentals == Accidentals.SHARPS -> SOLFEGE_SHARP_FR
+                format.frenchSpelling -> SOLFEGE_FLAT_FR
+                format.accidentals == Accidentals.SHARPS -> SOLFEGE_SHARP
+                else -> SOLFEGE_FLAT
+            }
             NoteNaming.LETTERS -> if (format.accidentals == Accidentals.SHARPS) LETTER_SHARP else LETTER_FLAT
         }
         val scientificOctave = floor(midi / 12.0).toInt() - 1

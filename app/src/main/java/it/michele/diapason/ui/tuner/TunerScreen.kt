@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -58,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import it.michele.diapason.R
 import it.michele.diapason.audio.pitch.NoteFormat
 import it.michele.diapason.audio.pitch.NoteMath
 import it.michele.diapason.ui.components.KeepScreenOn
@@ -75,15 +77,13 @@ fun TunerScreen(onOpenSettings: () -> Unit) {
     var referenceDialog by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Accordatore", onOpenSettings) {
+        ScreenHeader(stringResource(R.string.tab_tuner), onOpenSettings) {
             AssistChip(
                 onClick = { referenceDialog = true },
                 label = { Text("${NoteMath.label(MIDI_A4, settings.noteFormat).name} = ${formatReference(settings.a4)} Hz") },
             )
         }
-        MicPermissionGate(
-            "L'accordatore ascolta il tuo strumento con il microfono. Il suono non viene registrato né inviato da nessuna parte.",
-        ) {
+        MicPermissionGate(stringResource(R.string.tuner_mic_reason)) {
             TunerContent(vm, settings.noteFormat, settings.tunerToleranceCents, settings.keepScreenOn)
         }
     }
@@ -155,16 +155,16 @@ private fun TunerContent(vm: TunerViewModel, format: NoteFormat, tolerance: Int,
                     )
                 }
             } else {
-                Text("Suona una nota", style = MaterialTheme.typography.titleLarge, color = Palette.TextDim)
+                Text(stringResource(R.string.tuner_play_prompt), style = MaterialTheme.typography.titleLarge, color = Palette.TextDim)
             }
         }
 
         Text(
             when {
-                note == null -> "In ascolto…"
-                intonation == Intonation.IN_TUNE -> "Intonato"
-                state.cents < 0 -> "Calante ▲ alza"
-                else -> "Crescente ▼ abbassa"
+                note == null -> stringResource(R.string.tuner_listening)
+                intonation == Intonation.IN_TUNE -> stringResource(R.string.tuner_in_tune)
+                state.cents < 0 -> stringResource(R.string.tuner_flat)
+                else -> stringResource(R.string.tuner_sharp)
             },
             style = MaterialTheme.typography.titleMedium,
             color = color,
@@ -186,7 +186,7 @@ private fun TunerContent(vm: TunerViewModel, format: NoteFormat, tolerance: Int,
                 onTap = vm::toggleString,
             )
             Text(
-                if (state.lockedString != null) "Corda bloccata: tocca di nuovo per la scelta automatica." else "La corda viene scelta da sola. Toccane una per bloccarla.",
+                stringResource(if (state.lockedString != null) R.string.tuner_string_locked else R.string.tuner_string_auto),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -199,7 +199,7 @@ private fun TunerContent(vm: TunerViewModel, format: NoteFormat, tolerance: Int,
         FilledTonalButton(onClick = vm::toggleReferenceTone) {
             Icon(if (tonePlaying) Icons.Outlined.StopCircle else Icons.AutoMirrored.Outlined.VolumeUp, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text(if (tonePlaying) "Ferma il suono" else "Suona $reference")
+            Text(if (tonePlaying) stringResource(R.string.tuner_tone_stop) else stringResource(R.string.tuner_tone_play, reference.toString()))
         }
 
         if (state.micError) {
@@ -209,7 +209,7 @@ private fun TunerContent(vm: TunerViewModel, format: NoteFormat, tolerance: Int,
                 modifier = Modifier.padding(top = 16.dp),
             ) {
                 Text(
-                    "Il microfono non è disponibile: forse lo sta usando un'altra app.",
+                    stringResource(R.string.tuner_mic_error),
                     color = MaterialTheme.colorScheme.onErrorContainer,
                     modifier = Modifier.padding(12.dp),
                 )
@@ -225,7 +225,7 @@ private fun InstrumentPicker(selected: Instrument, onSelect: (Instrument) -> Uni
     Box {
         AssistChip(
             onClick = { open = true },
-            label = { Text(selected.label) },
+            label = { Text(stringResource(selected.label)) },
             trailingIcon = { Icon(Icons.Outlined.ArrowDropDown, contentDescription = null) },
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -233,7 +233,7 @@ private fun InstrumentPicker(selected: Instrument, onSelect: (Instrument) -> Uni
                 DropdownMenuItem(
                     text = {
                         Text(
-                            instrument.label,
+                            stringResource(instrument.label),
                             fontWeight = if (instrument == selected) FontWeight.Bold else FontWeight.Normal,
                         )
                     },
@@ -304,7 +304,7 @@ private fun StringRow(instrument: Instrument, format: NoteFormat, highlighted: I
                 onClick = { onTap(i) },
                 label = { Text("${label.name}${label.octave}") },
                 leadingIcon = if (isLocked) {
-                    { Icon(Icons.Outlined.Lock, contentDescription = "Bloccata", modifier = Modifier.width(16.dp)) }
+                    { Icon(Icons.Outlined.Lock, contentDescription = stringResource(R.string.tuner_string_locked_desc), modifier = Modifier.width(16.dp)) }
                 } else {
                     null
                 },
@@ -318,7 +318,7 @@ private fun StringRow(instrument: Instrument, format: NoteFormat, highlighted: I
 private fun ReferenceDialog(current: Double, noteName: String, onChange: (Double) -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("$noteName di riferimento") },
+        title = { Text(stringResource(R.string.tuner_reference_title, noteName)) },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -342,7 +342,7 @@ private fun ReferenceDialog(current: Double, noteName: String, onChange: (Double
                     }
                 }
                 Text(
-                    "440 è lo standard. Molte orchestre usano 442; 415 è il diapason barocco.",
+                    stringResource(R.string.tuner_reference_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -350,6 +350,6 @@ private fun ReferenceDialog(current: Double, noteName: String, onChange: (Double
                 )
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Fatto") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_done)) } },
     )
 }

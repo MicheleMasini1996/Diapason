@@ -3,6 +3,7 @@ package it.michele.diapason.ui.components
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
+import it.michele.diapason.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -13,7 +14,7 @@ import java.io.File
  */
 suspend fun Context.shareAudioFile(file: File, title: String) {
     val shareDir = File(cacheDir, "shared")
-    val safeName = title.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifBlank { "Registrazione" }
+    val safeName = title.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifBlank { getString(R.string.common_share_default_name) }
     val copy = withContext(Dispatchers.IO) {
         shareDir.mkdirs()
         shareDir.listFiles()?.forEach { it.delete() } // only the latest share is kept
@@ -30,5 +31,5 @@ suspend fun Context.shareAudioFile(file: File, title: String) {
         .putExtra(Intent.EXTRA_STREAM, uri)
         .putExtra(Intent.EXTRA_TITLE, title)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    startActivity(Intent.createChooser(send, "Condividi \"$title\""))
+    startActivity(Intent.createChooser(send, getString(R.string.common_share_chooser, title)))
 }

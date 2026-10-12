@@ -2,9 +2,12 @@ package it.michele.diapason.ui.library
 
 import android.app.Application
 import android.net.Uri
+import androidx.annotation.PluralsRes
+import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import it.michele.diapason.R
 import it.michele.diapason.audio.player.LoopRange
 import it.michele.diapason.audio.player.PlayerEngine
 import it.michele.diapason.audio.player.Waveform
@@ -28,17 +31,17 @@ import java.io.File
 import java.text.Collator
 import java.util.Locale
 
-enum class SortOrder(val label: String) {
-    RECENT("Recenti"),
-    TITLE("A–Z"),
-    ADDED("Aggiunti"),
+enum class SortOrder(@StringRes val label: Int) {
+    RECENT(R.string.library_sort_recent),
+    TITLE(R.string.library_sort_title),
+    ADDED(R.string.library_sort_added),
 }
 
 /** Quick filters of the song list. */
-enum class SongFilter(val label: String) {
-    LOOPS("Con loop"),
-    TAKES("Con registrazioni"),
-    STEMS("Voce separata"),
+enum class SongFilter(@StringRes val label: Int) {
+    LOOPS(R.string.library_filter_loops),
+    TAKES(R.string.library_filter_takes),
+    STEMS(R.string.library_filter_stems),
 }
 
 enum class LibrarySection { SONGS, FOLDERS }
@@ -87,6 +90,12 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
     val message: StateFlow<LibraryMessage?> = _message.asStateFlow()
 
     private val collator = Collator.getInstance(Locale.getDefault()).apply { strength = Collator.PRIMARY }
+
+    /** Texts of the messages, in the app's language. */
+    private fun text(@StringRes id: Int, vararg args: Any): String = getApplication<Application>().getString(id, *args)
+
+    private fun plural(@PluralsRes id: Int, count: Int): String =
+        getApplication<Application>().resources.getQuantityString(id, count, count)
 
     /** All songs after search, filters and sort. */
     val visibleSongs: StateFlow<List<Song>> =
@@ -151,7 +160,7 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
         viewModelScope.launch {
             if (engine.state.value.songId in ids) engine.close()
             ids.forEach { repository.deleteSong(it) }
-            _message.value = LibraryMessage(if (ids.size == 1) "1 brano eliminato." else "${ids.size} brani eliminati.")
+            _message.value = LibraryMessage(plural(R.plurals.library_songs_deleted, ids.size))
         }
     }
 
@@ -159,7 +168,7 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
     fun addToFolders(songIds: Collection<String>, folderIds: Set<String>) {
         viewModelScope.launch {
             folderIds.forEach { repository.addSongsToFolder(it, songIds) }
-            if (folderIds.isNotEmpty()) _message.value = LibraryMessage("Aggiunti alla cartella.")
+            if (folderIds.isNotEmpty()) _message.value = LibraryMessage(text(R.string.library_msg_added_to_folder))
         }
         clearSelection()
     }
@@ -202,11 +211,11 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
             _import.value = null
             when {
                 failed > 0 -> _message.value = LibraryMessage(
-                    if (failed == uris.size) "Non sono riuscito a leggere il file." else "$failed file non importati.",
+                    if (failed == uris.size) text(R.string.library_msg_read_failed) else plural(R.plurals.library_files_not_imported, failed),
                 )
                 uris.size == 1 && folder == null -> last?.let { openSong(it) }
-                folder != null -> _message.value = LibraryMessage("${added.size} brani aggiunti alla cartella.")
-                else -> _message.value = LibraryMessage("${added.size} brani aggiunti.", putInFolder = added)
+                folder != null -> _message.value = LibraryMessage(plural(R.plurals.library_songs_added_to_folder, added.size))
+                else -> _message.value = LibraryMessage(plural(R.plurals.library_songs_added, added.size), putInFolder = added)
             }
         }
     }
@@ -246,7 +255,7 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
         viewModelScope.launch {
             val id = repository.createFolder(name)
             repository.addSongsToFolder(id, songIds)
-            _message.value = LibraryMessage("Cartella \"${name.trim()}\" creata.")
+            _message.value = LibraryMessage(text(R.string.library_msg_folder_created, name.trim()))
         }
         clearSelection()
     }
@@ -274,7 +283,7 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
         viewModelScope.launch {
             repository.setSongInFolder(folderId, song.id, false)
             _message.value = LibraryMessage(
-                "\"${song.title}\" tolto da \"${folder.name}\".",
+                text(R.string.library_msg_removed_from_folder, song.title, folder.name),
                 undo = { viewModelScope.launch { repository.restoreFolder(folderId, before) } },
             )
         }

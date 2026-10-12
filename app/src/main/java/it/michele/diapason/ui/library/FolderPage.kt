@@ -52,10 +52,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.michele.diapason.R
 import it.michele.diapason.library.Folder
 import it.michele.diapason.library.Song
 import it.michele.diapason.ui.components.formatTime
@@ -72,12 +75,13 @@ internal fun FolderPage(vm: LibraryViewModel, folder: Folder, onDialog: (Library
 
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(4.dp)) {
-            IconButton(onClick = { vm.openFolder(null) }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Torna alle cartelle") }
+            IconButton(onClick = { vm.openFolder(null) }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.folder_back)) }
             Column(Modifier.weight(1f)) {
                 Text(folder.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val count = pluralStringResource(R.plurals.library_song_count, songs.size, songs.size)
                 Text(
                     buildString {
-                        append(if (songs.size == 1) "1 brano" else "${songs.size} brani")
+                        append(count)
                         val total = songs.sumOf { it.durationMs }
                         if (total > 0) append(" · ${formatTime(total)}")
                     },
@@ -86,10 +90,10 @@ internal fun FolderPage(vm: LibraryViewModel, folder: Folder, onDialog: (Library
                 )
             }
             Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "Opzioni cartella") }
+                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.library_folder_options)) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("Rinomina cartella") }, onClick = { menu = false; onDialog(LibraryDialog.RenameFolder(folder)) })
-                    DropdownMenuItem(text = { Text("Elimina cartella") }, onClick = { menu = false; onDialog(LibraryDialog.DeleteFolder(folder)) })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.library_rename_folder)) }, onClick = { menu = false; onDialog(LibraryDialog.RenameFolder(folder)) })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.library_delete_folder)) }, onClick = { menu = false; onDialog(LibraryDialog.DeleteFolder(folder)) })
                 }
             }
         }
@@ -98,19 +102,18 @@ internal fun FolderPage(vm: LibraryViewModel, folder: Folder, onDialog: (Library
             FilledTonalButton(onClick = { onDialog(LibraryDialog.AddSongs(folder)) }) {
                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Aggiungi brani")
+                Text(stringResource(R.string.library_add_songs))
             }
             OutlinedButton(onClick = { picker.launch(AUDIO_TYPES) }) {
                 Icon(Icons.Outlined.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Dal telefono")
+                Text(stringResource(R.string.folder_from_phone))
             }
         }
 
         if (songs.isEmpty()) {
             Text(
-                "La cartella è vuota. Usa \"Aggiungi brani\" per sceglierli dalla Libreria, " +
-                    "oppure \"Dal telefono\" per importarne di nuovi direttamente qui.",
+                stringResource(R.string.folder_empty),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(24.dp),
@@ -118,7 +121,7 @@ internal fun FolderPage(vm: LibraryViewModel, folder: Folder, onDialog: (Library
         } else {
             if (songs.size > 1) {
                 Text(
-                    "Trascina ≡ per cambiare l'ordine della scaletta.",
+                    stringResource(R.string.folder_drag_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
@@ -219,7 +222,7 @@ private fun ReorderableSongs(
                             }
                         },
                 ) {
-                    Icon(Icons.Outlined.DragHandle, contentDescription = "Trascina per spostare", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(Icons.Outlined.DragHandle, contentDescription = stringResource(R.string.folder_drag_handle), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(
                     "${index + 1}",
@@ -238,7 +241,7 @@ private fun ReorderableSongs(
                     modifier = Modifier.weight(1f),
                     menu = {
                         IconButton(onClick = { onRemove(song) }) {
-                            Icon(Icons.Outlined.RemoveCircleOutline, contentDescription = "Togli dalla cartella")
+                            Icon(Icons.Outlined.RemoveCircleOutline, contentDescription = stringResource(R.string.folder_remove))
                         }
                     },
                 )
@@ -263,16 +266,16 @@ internal fun SongPickerDialog(
         .sortedBy { it.title.lowercase() }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Aggiungi a \"$folderName\"") },
+        title = { Text(stringResource(R.string.folder_add_to, folderName)) },
         text = {
             Column {
                 if (songs.isEmpty()) {
-                    Text("La Libreria è vuota: importa dei brani con \"Dal telefono\".")
+                    Text(stringResource(R.string.folder_picker_empty))
                 } else {
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
-                        placeholder = { Text("Cerca") },
+                        placeholder = { Text(stringResource(R.string.folder_search)) },
                         leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -289,7 +292,7 @@ internal fun SongPickerDialog(
                                 Checkbox(checked = present || song.id in checked, onCheckedChange = null, enabled = !present, modifier = Modifier.padding(12.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    val sub = if (present) "già nella cartella" else song.artist
+                                    val sub = if (present) stringResource(R.string.folder_already_in) else song.artist
                                     if (sub.isNotBlank()) {
                                         Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
@@ -302,9 +305,9 @@ internal fun SongPickerDialog(
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(checked.toList()) }, enabled = checked.isNotEmpty()) {
-                Text(if (checked.isEmpty()) "Aggiungi" else "Aggiungi (${checked.size})")
+                Text(if (checked.isEmpty()) stringResource(R.string.library_add) else stringResource(R.string.library_add_count, checked.size))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }

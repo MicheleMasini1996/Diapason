@@ -14,6 +14,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import it.michele.diapason.MainActivity
 import it.michele.diapason.R
+import it.michele.diapason.data.AppLanguage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -82,6 +83,8 @@ class MetronomeService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLanguage.wrap(base))
+
     private fun buildNotification(bpm: Int, s: MetronomeSettings): Notification {
         val open = PendingIntent.getActivity(
             this, 0,
@@ -95,10 +98,10 @@ class MetronomeService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Metronomo · $bpm BPM")
+            .setContentTitle(getString(R.string.notif_metronome_title, bpm))
             .setContentText("${s.beatsPerBar}/${s.noteValue} · ${tempoMarking(bpm)}")
             .setContentIntent(open)
-            .addAction(0, "Ferma", stop)
+            .addAction(0, getString(R.string.common_stop), stop)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
@@ -107,8 +110,8 @@ class MetronomeService : Service() {
     }
 
     private fun createChannel() {
-        val channel = NotificationChannel(CHANNEL_ID, "Metronomo", NotificationManager.IMPORTANCE_LOW).apply {
-            description = "Mostra il metronomo quando suona in sottofondo"
+        val channel = NotificationChannel(CHANNEL_ID, getString(R.string.notif_metronome_channel), NotificationManager.IMPORTANCE_LOW).apply {
+            description = getString(R.string.notif_metronome_channel_desc)
             setShowBadge(false)
         }
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)

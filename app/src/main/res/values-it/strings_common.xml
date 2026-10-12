@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts shared by several screens: dialogs, headers, permissions, sharing. -->
+<resources>
+    <string name="common_settings">Impostazioni</string>
+    <string name="common_mic_denied">Il permesso è stato negato. Puoi attivarlo da Impostazioni di Android → App → Diapason → Autorizzazioni.</string>
+    <string name="common_mic_allow">Consenti il microfono</string>
+    <string name="common_save">Salva</string>
+    <string name="common_delete">Elimina</string>
+    <string name="common_done">Fatto</string>
+    <string name="common_share_chooser">Condividi \"%1$s\"</string>
+    <string name="common_share_default_name">Registrazione</string>
+</resources>

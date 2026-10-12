@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts of the metronome screen. -->
+<resources>
+    <string name="metronome_dots_hint">Tocca un pallino: accento → normale → muto</string>
+    <string name="metronome_slower">Rallenta</string>
+    <string name="metronome_faster">Accelera</string>
+    <string name="metronome_tap">Tap</string>
+    <string name="metronome_start">Avvia</string>
+    <string name="metronome_bar_number">battuta %1$d</string>
+    <string name="metronome_target">obiettivo %1$d</string>
+    <string name="metronome_signature">Tempo</string>
+    <string name="metronome_beats_per_bar">Battiti per battuta</string>
+    <string name="metronome_fewer_beats">Meno battiti</string>
+    <string name="metronome_more_beats">Più battiti</string>
+    <string name="metronome_note_unit">Unità</string>
+    <string name="metronome_subdivision">Suddivisione</string>
+    <string name="metronome_sub_none">Nessuna</string>
+    <string name="metronome_sub_eighths">Crome</string>
+    <string name="metronome_sub_triplets">Terzine</string>
+    <string name="metronome_sub_sixteenths">Semicrome</string>
+    <string name="metronome_sound">Suono</string>
+    <string name="metronome_sound_classic">Classico</string>
+    <string name="metronome_sound_wood">Legno</string>
+    <string name="metronome_sound_beep">Beep</string>
+    <string name="metronome_sound_clave">Clave</string>
+    <string name="metronome_volume">Volume</string>
+    <string name="metronome_trainer">Aumento graduale</string>
+    <string name="metronome_trainer_intro">Per allenarti: il metronomo accelera da solo, poco alla volta.</string>
+    <!-- %3$s is metronome_trainer_every_bars ("ogni 4 battute"). -->
+    <string name="metronome_trainer_summary">Parte da %1$d e sale di %2$d BPM %3$s, fino a %4$d.</string>
+    <string name="metronome_trainer_every_bar">ogni battuta</string>
+    <!-- Used from 2 bars up. -->
+    <plurals name="metronome_trainer_every_bars">
+        <item quantity="one">ogni %d battute</item>
+        <item quantity="many">ogni %d battute</item>
+        <item quantity="other">ogni %d battute</item>
+    </plurals>
+    <string name="metronome_trainer_step">Aumento</string>
+    <string name="metronome_trainer_every">Ogni</string>
+    <string name="metronome_trainer_up_to">Fino a</string>
+    <plurals name="metronome_bars">
+        <item quantity="one">%d battuta</item>
+        <item quantity="many">%d battute</item>
+        <item quantity="other">%d battute</item>
+    </plurals>
+    <string name="metronome_decrease">Diminuisci %1$s</string>
+    <string name="metronome_increase">Aumenta %1$s</string>
+</resources>

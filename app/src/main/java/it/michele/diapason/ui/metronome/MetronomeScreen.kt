@@ -69,6 +69,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -76,6 +78,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import it.michele.diapason.R
 import it.michele.diapason.audio.metronome.BeatAccent
 import it.michele.diapason.audio.metronome.ClickSound
 import it.michele.diapason.audio.metronome.MAX_BEATS
@@ -134,7 +137,7 @@ fun MetronomeScreen(onOpenSettings: () -> Unit) {
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
     ) {
-        ScreenHeader("Metronomo", onOpenSettings)
+        ScreenHeader(stringResource(R.string.tab_metronome), onOpenSettings)
         BeatDots(
             accents = settings.accents,
             tick = tick,
@@ -142,7 +145,7 @@ fun MetronomeScreen(onOpenSettings: () -> Unit) {
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )
         Text(
-            "Tocca un pallino: accento → normale → muto",
+            stringResource(R.string.metronome_dots_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -163,14 +166,14 @@ fun MetronomeScreen(onOpenSettings: () -> Unit) {
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
         ) {
-            RepeatButton(Icons.Outlined.Remove, "Rallenta") { vm.nudgeBpm(-1) }
+            RepeatButton(Icons.Outlined.Remove, stringResource(R.string.metronome_slower)) { vm.nudgeBpm(-1) }
             Slider(
                 value = settings.bpm.toFloat(),
                 onValueChange = { vm.setBpm(it.roundToInt()) },
                 valueRange = MIN_BPM.toFloat()..MAX_BPM.toFloat(),
                 modifier = Modifier.weight(1f),
             )
-            RepeatButton(Icons.Outlined.Add, "Accelera") { vm.nudgeBpm(+1) }
+            RepeatButton(Icons.Outlined.Add, stringResource(R.string.metronome_faster)) { vm.nudgeBpm(+1) }
         }
 
         Row(
@@ -183,7 +186,7 @@ fun MetronomeScreen(onOpenSettings: () -> Unit) {
             OutlinedButton(onClick = vm::tap, modifier = Modifier.size(width = 112.dp, height = 56.dp)) {
                 Icon(Icons.Outlined.TouchApp, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
-                Text("Tap")
+                Text(stringResource(R.string.metronome_tap))
             }
             FilledIconButton(
                 onClick = onToggle,
@@ -195,7 +198,7 @@ fun MetronomeScreen(onOpenSettings: () -> Unit) {
             ) {
                 Icon(
                     if (playing) Icons.Filled.Stop else Icons.Filled.PlayArrow,
-                    contentDescription = if (playing) "Ferma" else "Avvia",
+                    contentDescription = stringResource(if (playing) R.string.common_stop else R.string.metronome_start),
                     modifier = Modifier.size(44.dp),
                 )
             }
@@ -293,8 +296,8 @@ private fun TempoDisplay(bpm: Int, tick: VisualTick?, trainerTarget: Int?, bar: 
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             val extra = listOfNotNull(
-                bar?.let { "battuta $it" },
-                trainerTarget?.let { "obiettivo $it" },
+                bar?.let { stringResource(R.string.metronome_bar_number, it) },
+                trainerTarget?.let { stringResource(R.string.metronome_target, it) },
             )
             if (extra.isNotEmpty()) {
                 Text(
@@ -365,10 +368,10 @@ private fun SettingCard(title: String, trailing: @Composable () -> Unit = {}, co
 
 @Composable
 private fun SignatureCard(settings: MetronomeSettings, onChange: (Int, Int) -> Unit) {
-    SettingCard("Tempo") {
+    SettingCard(stringResource(R.string.metronome_signature)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Battiti per battuta", modifier = Modifier.weight(1f))
-            SmallStep(Icons.Outlined.Remove, "Meno battiti", enabled = settings.beatsPerBar > 1) {
+            Text(stringResource(R.string.metronome_beats_per_bar), modifier = Modifier.weight(1f))
+            SmallStep(Icons.Outlined.Remove, stringResource(R.string.metronome_fewer_beats), enabled = settings.beatsPerBar > 1) {
                 onChange(settings.beatsPerBar - 1, settings.noteValue)
             }
             Text(
@@ -377,12 +380,12 @@ private fun SignatureCard(settings: MetronomeSettings, onChange: (Int, Int) -> U
                 textAlign = TextAlign.Center,
                 modifier = Modifier.width(48.dp),
             )
-            SmallStep(Icons.Outlined.Add, "Più battiti", enabled = settings.beatsPerBar < MAX_BEATS) {
+            SmallStep(Icons.Outlined.Add, stringResource(R.string.metronome_more_beats), enabled = settings.beatsPerBar < MAX_BEATS) {
                 onChange(settings.beatsPerBar + 1, settings.noteValue)
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Unità", modifier = Modifier.width(72.dp))
+            Text(stringResource(R.string.metronome_note_unit), modifier = Modifier.width(72.dp))
             SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
                 NOTE_VALUES.forEachIndexed { i, value ->
                     SegmentedButton(
@@ -409,12 +412,12 @@ private fun SignatureCard(settings: MetronomeSettings, onChange: (Int, Int) -> U
 @Composable
 private fun SubdivisionCard(selected: Subdivision, onSelect: (Subdivision) -> Unit) {
     val labels = mapOf(
-        Subdivision.NONE to "Nessuna",
-        Subdivision.EIGHTHS to "Crome",
-        Subdivision.TRIPLETS to "Terzine",
-        Subdivision.SIXTEENTHS to "Semicrome",
+        Subdivision.NONE to stringResource(R.string.metronome_sub_none),
+        Subdivision.EIGHTHS to stringResource(R.string.metronome_sub_eighths),
+        Subdivision.TRIPLETS to stringResource(R.string.metronome_sub_triplets),
+        Subdivision.SIXTEENTHS to stringResource(R.string.metronome_sub_sixteenths),
     )
-    SettingCard("Suddivisione") {
+    SettingCard(stringResource(R.string.metronome_subdivision)) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             Subdivision.entries.forEachIndexed { i, sub ->
                 SegmentedButton(
@@ -431,12 +434,12 @@ private fun SubdivisionCard(selected: Subdivision, onSelect: (Subdivision) -> Un
 @Composable
 private fun SoundCard(settings: MetronomeSettings, onSound: (ClickSound) -> Unit, onVolume: (Float) -> Unit) {
     val names = mapOf(
-        ClickSound.CLASSICO to "Classico",
-        ClickSound.LEGNO to "Legno",
-        ClickSound.BEEP to "Beep",
-        ClickSound.CLAVE to "Clave",
+        ClickSound.CLASSICO to stringResource(R.string.metronome_sound_classic),
+        ClickSound.LEGNO to stringResource(R.string.metronome_sound_wood),
+        ClickSound.BEEP to stringResource(R.string.metronome_sound_beep),
+        ClickSound.CLAVE to stringResource(R.string.metronome_sound_clave),
     )
-    SettingCard("Suono") {
+    SettingCard(stringResource(R.string.metronome_sound)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             ClickSound.entries.forEach { sound ->
                 FilterChip(
@@ -447,7 +450,7 @@ private fun SoundCard(settings: MetronomeSettings, onSound: (ClickSound) -> Unit
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Volume", modifier = Modifier.width(72.dp))
+            Text(stringResource(R.string.metronome_volume), modifier = Modifier.width(72.dp))
             Slider(value = settings.volume, onValueChange = onVolume, modifier = Modifier.weight(1f))
         }
     }
@@ -457,22 +460,30 @@ private fun SoundCard(settings: MetronomeSettings, onSound: (ClickSound) -> Unit
 private fun TrainerCard(settings: MetronomeSettings, vm: MetronomeViewModel) {
     val trainer = settings.trainer
     SettingCard(
-        "Aumento graduale",
+        stringResource(R.string.metronome_trainer),
         trailing = { Switch(checked = trainer.enabled, onCheckedChange = { on -> vm.setTrainer { it.copy(enabled = on) } }) },
     ) {
         Text(
             if (trainer.enabled) {
-                "Parte da ${settings.bpm} e sale di ${trainer.stepBpm} BPM ogni ${trainer.everyBars} battute, fino a ${trainer.targetBpm}."
+                val everyBars = if (trainer.everyBars == 1) {
+                    stringResource(R.string.metronome_trainer_every_bar)
+                } else {
+                    pluralStringResource(R.plurals.metronome_trainer_every_bars, trainer.everyBars, trainer.everyBars)
+                }
+                stringResource(R.string.metronome_trainer_summary, settings.bpm, trainer.stepBpm, everyBars, trainer.targetBpm)
             } else {
-                "Per allenarti: il metronomo accelera da solo, poco alla volta."
+                stringResource(R.string.metronome_trainer_intro)
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (trainer.enabled) {
-            TrainerStepper("Aumento", "+${trainer.stepBpm} BPM") { d -> vm.setTrainer { it.copy(stepBpm = it.stepBpm + d) } }
-            TrainerStepper("Ogni", "${trainer.everyBars} battute") { d -> vm.setTrainer { it.copy(everyBars = it.everyBars + d) } }
-            TrainerStepper("Fino a", "${trainer.targetBpm} BPM") { d -> vm.setTrainer { it.copy(targetBpm = it.targetBpm + 5 * d) } }
+            TrainerStepper(stringResource(R.string.metronome_trainer_step), "+${trainer.stepBpm} BPM") { d -> vm.setTrainer { it.copy(stepBpm = it.stepBpm + d) } }
+            TrainerStepper(
+                stringResource(R.string.metronome_trainer_every),
+                pluralStringResource(R.plurals.metronome_bars, trainer.everyBars, trainer.everyBars),
+            ) { d -> vm.setTrainer { it.copy(everyBars = it.everyBars + d) } }
+            TrainerStepper(stringResource(R.string.metronome_trainer_up_to), "${trainer.targetBpm} BPM") { d -> vm.setTrainer { it.copy(targetBpm = it.targetBpm + 5 * d) } }
         }
     }
 }
@@ -481,9 +492,9 @@ private fun TrainerCard(settings: MetronomeSettings, vm: MetronomeViewModel) {
 private fun TrainerStepper(label: String, value: String, onDelta: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, modifier = Modifier.weight(1f))
-        SmallStep(Icons.Outlined.Remove, "Diminuisci $label") { onDelta(-1) }
+        SmallStep(Icons.Outlined.Remove, stringResource(R.string.metronome_decrease, label)) { onDelta(-1) }
         Text(value, textAlign = TextAlign.Center, modifier = Modifier.width(110.dp), fontWeight = FontWeight.Medium)
-        SmallStep(Icons.Outlined.Add, "Aumenta $label") { onDelta(+1) }
+        SmallStep(Icons.Outlined.Add, stringResource(R.string.metronome_increase, label)) { onDelta(+1) }
     }
 }
 

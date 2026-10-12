@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lyrics and chords documents (PDF, photos) and their reader. -->
+<resources>
+    <string name="docs_tab">Testo (%1$d)</string>
+    <string name="docs_add">Aggiungi PDF o foto</string>
+    <string name="docs_empty">Aggiungi testo, accordi o spartito di questo brano: un PDF, oppure la foto di un foglio scritto a mano. Puoi leggerli mentre il brano suona, anche rallentato.</string>
+    <string name="docs_kind_pdf">PDF</string>
+    <string name="docs_kind_photo">Foto</string>
+    <string name="docs_rename_title">Rinomina</string>
+    <string name="docs_name">Nome</string>
+    <string name="docs_delete_title">Togliere questo documento?</string>
+    <string name="docs_delete_message">\"%1$s\" verrà tolto dal brano. Il file originale sul telefono non viene toccato.</string>
+    <string name="docs_options">Opzioni documento</string>
+    <string name="docs_rename">Rinomina</string>
+    <string name="docs_remove">Togli</string>
+    <string name="docs_import_failed">Questo file non è un PDF né una foto.</string>
+    <string name="docs_back">Torna al brano</string>
+    <string name="docs_invert">Inverti i colori</string>
+    <string name="docs_auto_scroll">Scorrimento automatico</string>
+    <string name="docs_speed">Velocità di scorrimento</string>
+    <string name="docs_slower">Più lento</string>
+    <string name="docs_faster">Più veloce</string>
+    <string name="docs_back5">Indietro 5 secondi</string>
+    <string name="docs_play">Riproduci</string>
+    <string name="docs_pause">Pausa</string>
+    <string name="docs_attach_title">A quale brano collego \"%1$s\"?</string>
+    <string name="docs_attach_none">La libreria è vuota: aggiungi prima il brano, poi riapri il PDF.</string>
+    <string name="docs_attached">Collegato a \"%1$s\".</string>
+</resources>

@@ -38,6 +38,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -45,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import it.michele.diapason.R
 import it.michele.diapason.audio.pitch.NoteFormat
 import it.michele.diapason.audio.pitch.NoteMath
 import it.michele.diapason.ui.components.ConfirmDialog
@@ -94,17 +97,14 @@ fun VoiceScreen(onOpenSettings: () -> Unit) {
 private fun LivePage(voice: VoiceViewModel, recordings: RecordingsViewModel, onOpenSettings: () -> Unit) {
     val list by recordings.recordings.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Voce", onOpenSettings) {
+        ScreenHeader(stringResource(R.string.tab_voice), onOpenSettings) {
             TextButton(onClick = recordings::showList) {
                 Icon(Icons.Outlined.LibraryMusic, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Registrazioni (${list.size})")
+                Text(stringResource(R.string.voice_recordings_button, list.size))
             }
         }
-        MicPermissionGate(
-            "Per mostrarti la nota che canti e per registrarti serve il microfono. " +
-                "Niente viene inviato: le registrazioni restano sul telefono.",
-        ) {
+        MicPermissionGate(stringResource(R.string.voice_mic_reason)) {
             LiveContent(voice, recordings)
         }
     }
@@ -176,9 +176,9 @@ private fun LiveContent(voice: VoiceViewModel, recordings: RecordingsViewModel) 
 
     if (confirmDiscard) {
         ConfirmDialog(
-            title = "Scartare la registrazione?",
-            message = "Quello che hai registrato finora verrà eliminato.",
-            confirmText = "Scarta",
+            title = stringResource(R.string.voice_discard_title),
+            message = stringResource(R.string.voice_discard_message),
+            confirmText = stringResource(R.string.voice_discard),
             onDismiss = { confirmDiscard = false },
             onConfirm = {
                 recordings.discard()
@@ -210,16 +210,16 @@ private fun CurrentNote(state: VoiceUiState, format: NoteFormat, tolerance: Int)
                 Text(formatCents(state.cents), style = MaterialTheme.typography.headlineSmall, color = color)
                 Text(
                     when {
-                        abs(state.cents) <= tolerance -> "intonata"
-                        state.cents < 0 -> "calante"
-                        else -> "crescente"
+                        abs(state.cents) <= tolerance -> stringResource(R.string.voice_in_tune)
+                        state.cents < 0 -> stringResource(R.string.voice_flat)
+                        else -> stringResource(R.string.voice_sharp)
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         } else {
-            Text("Canta una nota…", style = MaterialTheme.typography.headlineSmall, color = Palette.TextDim)
+            Text(stringResource(R.string.voice_sing_prompt), style = MaterialTheme.typography.headlineSmall, color = Palette.TextDim)
         }
     }
 }
@@ -243,15 +243,15 @@ private fun TargetBar(
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)) {
             if (target == null) {
                 Text(
-                    "Tocca una riga del grafico per scegliere la nota da cantare",
+                    stringResource(R.string.voice_target_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = { onTarget(current ?: 60) }) { Text("Scegli") }
+                TextButton(onClick = { onTarget(current ?: 60) }) { Text(stringResource(R.string.voice_target_choose)) }
             } else {
-                Text("Da cantare", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                IconButton(onClick = { onTarget(target - 1) }) { Icon(Icons.Outlined.Remove, contentDescription = "Semitono sotto") }
+                Text(stringResource(R.string.voice_target_label), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                IconButton(onClick = { onTarget(target - 1) }) { Icon(Icons.Outlined.Remove, contentDescription = stringResource(R.string.voice_semitone_down)) }
                 val label = NoteMath.label(target, format)
                 Text(
                     "${label.name}${label.octave}",
@@ -259,15 +259,15 @@ private fun TargetBar(
                     modifier = Modifier.width(72.dp),
                     textAlign = TextAlign.Center,
                 )
-                IconButton(onClick = { onTarget(target + 1) }) { Icon(Icons.Outlined.Add, contentDescription = "Semitono sopra") }
+                IconButton(onClick = { onTarget(target + 1) }) { Icon(Icons.Outlined.Add, contentDescription = stringResource(R.string.voice_semitone_up)) }
                 IconButton(onClick = onPlay) {
                     Icon(
                         if (tonePlaying) Icons.Outlined.StopCircle else Icons.AutoMirrored.Outlined.VolumeUp,
-                        contentDescription = if (tonePlaying) "Ferma" else "Ascolta la nota",
+                        contentDescription = stringResource(if (tonePlaying) R.string.common_stop else R.string.voice_play_note),
                         tint = Palette.Accent,
                     )
                 }
-                IconButton(onClick = { onTarget(null) }) { Icon(Icons.Outlined.Close, contentDescription = "Togli la nota") }
+                IconButton(onClick = { onTarget(null) }) { Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.voice_clear_target)) }
             }
         }
     }
@@ -288,14 +288,15 @@ private fun RangeBar(state: VoiceUiState, format: NoteFormat, onReset: () -> Uni
             if (low != null && high != null) {
                 val l = NoteMath.label(low, format)
                 val hh = NoteMath.label(high, format)
-                "Estensione: ${l.name}${l.octave} – ${hh.name}${hh.octave}  (${high - low} semitoni)"
+                val semitones = pluralStringResource(R.plurals.voice_range_semitones, high - low, high - low)
+                stringResource(R.string.voice_range, "${l.name}${l.octave}", "${hh.name}${hh.octave}", semitones)
             } else {
-                "Estensione: tieni una nota per misurarla"
+                stringResource(R.string.voice_range_empty)
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (low != null) TextButton(onClick = onReset) { Text("Azzera") }
+        if (low != null) TextButton(onClick = onReset) { Text(stringResource(R.string.voice_range_reset)) }
     }
 }
 

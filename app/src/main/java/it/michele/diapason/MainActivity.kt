@@ -1,6 +1,7 @@
 package it.michele.diapason
 
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -35,6 +36,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.annotation.StringRes
+import it.michele.diapason.data.AppLanguage
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.session.MediaController
@@ -42,6 +46,7 @@ import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import it.michele.diapason.audio.player.PlaybackService
 import it.michele.diapason.library.IncomingAudio
+import it.michele.diapason.library.IncomingDocuments
 import it.michele.diapason.ui.library.LibraryScreen
 import it.michele.diapason.ui.metronome.MetronomeScreen
 import it.michele.diapason.ui.settings.SettingsScreen
@@ -50,16 +55,19 @@ import it.michele.diapason.ui.tuner.TunerScreen
 import it.michele.diapason.ui.voice.VoiceScreen
 import kotlinx.coroutines.flow.MutableStateFlow
 
-enum class Tab(val label: String, val icon: ImageVector) {
-    TUNER("Accordatore", Icons.Outlined.GraphicEq),
-    VOICE("Voce", Icons.Outlined.Mic),
-    METRONOME("Metronomo", Icons.Outlined.Timer),
-    LIBRARY("Libreria", Icons.Outlined.LibraryMusic),
+enum class Tab(@StringRes val label: Int, val icon: ImageVector) {
+    TUNER(R.string.tab_tuner, Icons.Outlined.GraphicEq),
+    VOICE(R.string.tab_voice, Icons.Outlined.Mic),
+    METRONOME(R.string.tab_metronome, Icons.Outlined.Timer),
+    LIBRARY(R.string.tab_library, Icons.Outlined.LibraryMusic),
 }
 
 class MainActivity : ComponentActivity() {
 
     private var controller: ListenableFuture<MediaController>? = null
+
+    // On Android 12 and older the language chosen in the app is applied here (13+ does it itself).
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLanguage.wrap(newBase))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -87,17 +95,17 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
-    /** Audio opened or shared from another app goes to the library. */
+    /** Audio or PDFs opened or shared from another app go to the library. */
     private fun receiveAudio(intent: Intent?) {
         val uris = when (intent?.action) {
             Intent.ACTION_VIEW -> listOfNotNull(intent.data)
             Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
             else -> emptyList()
         }
-        if (uris.isNotEmpty()) {
-            IncomingAudio.offer(uris)
-            pendingTab.value = Tab.LIBRARY
-        }
+        if (uris.isEmpty()) return
+        val isPdf = intent?.type == "application/pdf" || uris.all { contentResolver.getType(it) == "application/pdf" }
+        if (isPdf) IncomingDocuments.offer(uris) else IncomingAudio.offer(uris)
+        pendingTab.value = Tab.LIBRARY
     }
 
     companion object {
@@ -132,7 +140,7 @@ private fun AppRoot() {
                             selected = tab == t,
                             onClick = { tab = t },
                             icon = { Icon(t.icon, contentDescription = null) },
-                            label = { Text(t.label, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
+                            label = { Text(stringResource(t.label), maxLines = 1, style = MaterialTheme.typography.labelSmall) },
                             colors = NavigationBarItemDefaults.colors(
                                 indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                             ),

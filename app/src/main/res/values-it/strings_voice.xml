@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts of the Voice tab: live note, recorder and recordings. -->
+<resources>
+    <!-- Live page -->
+    <string name="voice_recordings_button">Registrazioni (%1$d)</string>
+    <string name="voice_mic_reason">Per mostrarti la nota che canti e per registrarti serve il microfono. Niente viene inviato: le registrazioni restano sul telefono.</string>
+    <string name="voice_discard_title">Scartare la registrazione?</string>
+    <string name="voice_discard_message">Quello che hai registrato finora verrà eliminato.</string>
+    <string name="voice_discard">Scarta</string>
+    <string name="voice_in_tune">intonata</string>
+    <string name="voice_flat">calante</string>
+    <string name="voice_sharp">crescente</string>
+    <string name="voice_sing_prompt">Canta una nota…</string>
+    <string name="voice_target_hint">Tocca una riga del grafico per scegliere la nota da cantare</string>
+    <string name="voice_target_choose">Scegli</string>
+    <string name="voice_target_label">Da cantare</string>
+    <string name="voice_semitone_down">Semitono sotto</string>
+    <string name="voice_semitone_up">Semitono sopra</string>
+    <string name="voice_play_note">Ascolta la nota</string>
+    <string name="voice_clear_target">Togli la nota</string>
+    <string name="voice_range">"Estensione: %1$s – %2$s  (%3$s)"</string>
+    <plurals name="voice_range_semitones">
+        <item quantity="one">%d semitono</item>
+        <item quantity="many">%d semitoni</item>
+        <item quantity="other">%d semitoni</item>
+    </plurals>
+    <string name="voice_range_empty">Estensione: tieni una nota per misurarla</string>
+    <string name="voice_range_reset">Azzera</string>
+
+    <!-- Recorder bar and microphone dialog -->
+    <string name="voice_rec_start">Registra</string>
+    <string name="voice_rec_stop">Ferma e salva</string>
+    <string name="voice_rec_paused">In pausa</string>
+    <string name="voice_rec_status">Registrazione · %1$s</string>
+    <string name="voice_rec_hint">Premi per registrarti</string>
+    <string name="voice_rec_pause">Pausa</string>
+    <string name="voice_rec_resume">Riprendi</string>
+    <string name="voice_mic">Microfono</string>
+    <string name="voice_mic_stereo">stereo</string>
+    <string name="voice_mic_mono">mono</string>
+    <string name="voice_mic_gain">Guadagno: +%1$d dB</string>
+    <string name="voice_mic_gain_hint">Alzalo se la barra del livello resta bassa; abbassalo se diventa rossa.</string>
+    <string name="voice_mic_input">Ingresso</string>
+    <string name="voice_size_mb">%1$.1f MB</string>
+    <string name="voice_size_kb">%1$d kB</string>
+
+    <!-- Recordings list and player -->
+    <string name="recordings_back">Indietro</string>
+    <string name="recordings_options">Opzioni</string>
+    <string name="recordings_rename">Rinomina</string>
+    <string name="recordings_share">Condividi</string>
+    <string name="recordings_add_to_library">Aggiungi alla Libreria</string>
+    <string name="recordings_delete">Elimina</string>
+    <string name="recordings_rename_title">Rinomina registrazione</string>
+    <string name="recordings_name">Nome</string>
+    <string name="recordings_delete_title">Eliminare la registrazione?</string>
+    <string name="recordings_delete_message">\"%1$s\" verrà eliminata definitivamente.</string>
+    <string name="recordings_title">Le mie registrazioni</string>
+    <string name="recordings_empty">Nessuna registrazione. Torna indietro e premi il pulsante rosso per registrarti.</string>
+    <string name="recordings_analysing">Analizzo le note…</string>
+    <string name="recordings_no_notes">Nessuna nota trovata in questa registrazione.</string>
+    <string name="recordings_back_5s">Indietro 5 secondi</string>
+    <string name="recordings_forward_5s">Avanti 5 secondi</string>
+    <string name="recordings_play">Riproduci</string>
+    <string name="recordings_pause">Pausa</string>
+    <string name="recordings_added_to_library">\"%1$s\" è nella Libreria: puoi rallentarla e usare i loop.</string>
+</resources>

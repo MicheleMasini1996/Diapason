@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts of engines, notifications and navigation. -->
+<resources>
+    <string name="tab_tuner">Accordatore</string>
+    <string name="tab_voice">Voce</string>
+    <string name="tab_metronome">Metronomo</string>
+    <string name="tab_library">Libreria</string>
+    <string name="common_cancel">Annulla</string>
+    <string name="common_stop">Ferma</string>
+    <string name="song_untitled">Brano</string>
+    <string name="error_play_unsupported">Questo formato non è ancora supportato (per esempio WMA, AIFF o APE). Convertilo in mp3, m4a o flac e importalo di nuovo.</string>
+    <string name="error_file_missing">Il file del brano non si trova più.</string>
+    <string name="error_play_generic">Impossibile riprodurre questo file (%1$s).</string>
+    <string name="rec_error_write">Errore di scrittura: spazio finito?</string>
+    <string name="rec_error_unavailable">Il microfono non è disponibile.</string>
+    <string name="rec_error_interrupted">Il microfono si è interrotto.</string>
+    <string name="rec_error_busy">Non riesco ad avviare la registrazione: il microfono è occupato?</string>
+    <string name="input_phone">Microfono del telefono</string>
+    <string name="input_wired">Cuffie con filo</string>
+    <string name="input_bluetooth">Bluetooth (qualità telefonica)</string>
+    <string name="input_line">Ingresso linea</string>
+    <string name="input_usb">Microfono USB</string>
+    <string name="rec_default_name">Registrazione %1$s</string>
+    <string name="take_default_name">Registrazione %1$d</string>
+    <string name="sep_error_no_audio">Nel file non c\'è audio.</string>
+    <string name="sep_error_format">Questo formato non si può separare: convertilo in mp3, m4a o flac.</string>
+    <string name="sep_error_model_corrupt">Il modello scaricato è danneggiato: riprova.</string>
+    <string name="sep_error_model_save">Impossibile salvare il modello.</string>
+    <string name="sep_error_download_code">Download non riuscito (codice %1$d).</string>
+    <string name="sep_error_download">Download non riuscito: controlla la connessione.</string>
+    <string name="sep_error_generic">La separazione non è riuscita.</string>
+    <string name="sep_step_download">Scarico il modello (67 MB)… %1$d%%</string>
+    <string name="sep_step_decode">Preparo il brano… %1$d%%</string>
+    <string name="sep_step_separate">Separo… %1$d%%</string>
+    <string name="sep_eta_minutes">" · circa %1$d min"</string>
+    <string name="sep_eta_less_minute">" · meno di un minuto"</string>
+    <string name="notif_sep_channel">Separazione voce</string>
+    <string name="notif_sep_channel_desc">Avanzamento della separazione di voce e base</string>
+    <string name="notif_sep_title">Separo voce e base</string>
+    <string name="notif_rec_channel">Registrazione</string>
+    <string name="notif_rec_channel_desc">Mostra la registrazione in corso</string>
+    <string name="notif_rec_title">Registrazione in corso</string>
+    <string name="notif_rec_title_paused">Registrazione in pausa</string>
+    <string name="notif_rec_text">Diapason sta usando il microfono</string>
+    <string name="notif_rec_pause">Pausa</string>
+    <string name="notif_rec_resume">Riprendi</string>
+    <string name="notif_rec_stop">Ferma e salva</string>
+    <string name="notif_metronome_channel">Metronomo</string>
+    <string name="notif_metronome_channel_desc">Mostra il metronomo quando suona in sottofondo</string>
+    <string name="notif_metronome_title">Metronomo · %1$d BPM</string>
+</resources>

@@ -14,6 +14,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import it.michele.diapason.MainActivity
 import it.michele.diapason.R
+import it.michele.diapason.data.AppLanguage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,8 +37,8 @@ class RecorderService : Service() {
         super.onCreate()
         engine = RecorderEngine.get(this)
         getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Registrazione", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Mostra la registrazione in corso"
+            NotificationChannel(CHANNEL_ID, getString(R.string.notif_rec_channel), NotificationManager.IMPORTANCE_LOW).apply {
+                description = getString(R.string.notif_rec_channel_desc)
                 setShowBadge(false)
             },
         )
@@ -86,6 +87,8 @@ class RecorderService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLanguage.wrap(base))
+
     private fun buildNotification(paused: Boolean): Notification {
         fun action(action: String, code: Int) = PendingIntent.getService(
             this, code, Intent(this, RecorderService::class.java).setAction(action),
@@ -97,15 +100,15 @@ class RecorderService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(if (paused) "Registrazione in pausa" else "Registrazione in corso")
-            .setContentText("Diapason sta usando il microfono")
+            .setContentTitle(getString(if (paused) R.string.notif_rec_title_paused else R.string.notif_rec_title))
+            .setContentText(getString(R.string.notif_rec_text))
             // The chronometer counts from "now minus what is already recorded".
             .setUsesChronometer(!paused)
             .setWhen(System.currentTimeMillis() - engine.recordedMs())
             .setShowWhen(!paused)
             .setContentIntent(open)
-            .addAction(0, if (paused) "Riprendi" else "Pausa", action(ACTION_PAUSE, 1))
-            .addAction(0, "Ferma e salva", action(ACTION_STOP, 2))
+            .addAction(0, getString(if (paused) R.string.notif_rec_resume else R.string.notif_rec_pause), action(ACTION_PAUSE, 1))
+            .addAction(0, getString(R.string.notif_rec_stop), action(ACTION_STOP, 2))
             .setOngoing(true)
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)

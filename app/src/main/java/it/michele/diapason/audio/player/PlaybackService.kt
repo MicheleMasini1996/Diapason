@@ -1,10 +1,12 @@
 package it.michele.diapason.audio.player
 
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import it.michele.diapason.MainActivity
+import it.michele.diapason.data.AppLanguage
 
 /**
  * Keeps the song playing with the screen off and shows the media notification
@@ -27,6 +29,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLanguage.wrap(base))
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         // Swiping the app away stops the service unless music is playing.

@@ -34,11 +34,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.michele.diapason.R
 import it.michele.diapason.data.AppSettings
 import it.michele.diapason.data.SettingsRepository
 
@@ -67,7 +69,7 @@ fun ScreenHeader(
         Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
         actions()
         IconButton(onClick = onOpenSettings) {
-            Icon(Icons.Outlined.Settings, contentDescription = "Impostazioni")
+            Icon(Icons.Outlined.Settings, contentDescription = stringResource(R.string.common_settings))
         }
     }
 }
@@ -125,12 +127,12 @@ fun MicPermissionGate(reason: String, content: @Composable () -> Unit) {
         Spacer(Modifier.height(24.dp))
         if (permanentlyDenied) {
             Text(
-                "Il permesso è stato negato. Puoi attivarlo da Impostazioni di Android → App → Diapason → Autorizzazioni.",
+                stringResource(R.string.common_mic_denied),
                 style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
             )
         } else {
             Button(onClick = { launcher.launch(Manifest.permission.RECORD_AUDIO) }) {
-                Text("Consenti il microfono")
+                Text(stringResource(R.string.common_mic_allow))
             }
         }
     }

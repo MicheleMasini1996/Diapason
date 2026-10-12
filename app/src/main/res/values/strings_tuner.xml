@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts of the Tuner tab. -->
+<resources>
+    <string name="tuner_mic_reason">The tuner listens to your instrument through the microphone. The sound is not recorded or sent anywhere.</string>
+    <string name="tuner_play_prompt">Play a note</string>
+    <string name="tuner_listening">Listening…</string>
+    <string name="tuner_in_tune">In tune</string>
+    <string name="tuner_flat">Flat ▲ tune up</string>
+    <string name="tuner_sharp">Sharp ▼ tune down</string>
+    <string name="tuner_string_locked">String locked: tap it again for automatic choice.</string>
+    <string name="tuner_string_auto">The string is chosen automatically. Tap one to lock it.</string>
+    <string name="tuner_string_locked_desc">Locked</string>
+    <string name="tuner_tone_stop">Stop the sound</string>
+    <string name="tuner_tone_play">Play %1$s</string>
+    <string name="tuner_mic_error">The microphone is not available: maybe another app is using it.</string>
+    <string name="tuner_reference_title">Reference %1$s</string>
+    <string name="tuner_reference_hint">440 is the standard. Many orchestras use 442; 415 is the baroque pitch.</string>
+
+    <!-- Instruments -->
+    <string name="tuner_instrument_chromatic">Chromatic</string>
+    <string name="tuner_instrument_guitar">Guitar</string>
+    <string name="tuner_instrument_guitar_drop_d">Guitar Drop D</string>
+    <string name="tuner_instrument_bass_4">Bass 4 strings</string>
+    <string name="tuner_instrument_bass_5">Bass 5 strings</string>
+    <string name="tuner_instrument_ukulele">Ukulele</string>
+    <string name="tuner_instrument_violin">Violin</string>
+    <string name="tuner_instrument_viola">Viola</string>
+    <string name="tuner_instrument_cello">Cello</string>
+    <string name="tuner_instrument_mandolin">Mandolin</string>
+</resources>

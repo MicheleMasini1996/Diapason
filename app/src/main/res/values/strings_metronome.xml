@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts of the metronome screen. -->
+<resources>
+    <string name="metronome_dots_hint">Tap a dot: accent → normal → muted</string>
+    <string name="metronome_slower">Slower</string>
+    <string name="metronome_faster">Faster</string>
+    <string name="metronome_tap">Tap</string>
+    <string name="metronome_start">Start</string>
+    <string name="metronome_bar_number">bar %1$d</string>
+    <string name="metronome_target">target %1$d</string>
+    <string name="metronome_signature">Time signature</string>
+    <string name="metronome_beats_per_bar">Beats per bar</string>
+    <string name="metronome_fewer_beats">Fewer beats</string>
+    <string name="metronome_more_beats">More beats</string>
+    <string name="metronome_note_unit">Unit</string>
+    <string name="metronome_subdivision">Subdivision</string>
+    <string name="metronome_sub_none">None</string>
+    <string name="metronome_sub_eighths">Eighths</string>
+    <string name="metronome_sub_triplets">Triplets</string>
+    <string name="metronome_sub_sixteenths">Sixteenths</string>
+    <string name="metronome_sound">Sound</string>
+    <string name="metronome_sound_classic">Classic</string>
+    <string name="metronome_sound_wood">Wood</string>
+    <string name="metronome_sound_beep">Beep</string>
+    <string name="metronome_sound_clave">Clave</string>
+    <string name="metronome_volume">Volume</string>
+    <string name="metronome_trainer">Speed trainer</string>
+    <string name="metronome_trainer_intro">For practice: the metronome speeds up by itself, a little at a time.</string>
+    <!-- %3$s is metronome_trainer_every_bars ("every 4 bars"). -->
+    <string name="metronome_trainer_summary">Starts at %1$d and goes up %2$d BPM %3$s, up to %4$d.</string>
+    <string name="metronome_trainer_every_bar">every bar</string>
+    <!-- Used from 2 bars up. -->
+    <plurals name="metronome_trainer_every_bars">
+        <item quantity="one">every %d bars</item>
+        <item quantity="other">every %d bars</item>
+    </plurals>
+    <string name="metronome_trainer_step">Step</string>
+    <string name="metronome_trainer_every">Every</string>
+    <string name="metronome_trainer_up_to">Up to</string>
+    <plurals name="metronome_bars">
+        <item quantity="one">%d bar</item>
+        <item quantity="other">%d bars</item>
+    </plurals>
+    <string name="metronome_decrease">Decrease %1$s</string>
+    <string name="metronome_increase">Increase %1$s</string>
+</resources>

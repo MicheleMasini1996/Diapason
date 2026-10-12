@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts of the Tuner tab. -->
+<resources>
+    <string name="tuner_mic_reason">L\'accordeur écoute votre instrument avec le micro. Le son n\'est ni enregistré ni envoyé nulle part.</string>
+    <string name="tuner_play_prompt">Jouez une note</string>
+    <string name="tuner_listening">À l\'écoute…</string>
+    <string name="tuner_in_tune">Juste</string>
+    <string name="tuner_flat">Trop bas ▲ montez</string>
+    <string name="tuner_sharp">Trop haut ▼ descendez</string>
+    <string name="tuner_string_locked">Corde bloquée : touchez-la à nouveau pour le choix automatique.</string>
+    <string name="tuner_string_auto">La corde est choisie automatiquement. Touchez-en une pour la bloquer.</string>
+    <string name="tuner_string_locked_desc">Bloquée</string>
+    <string name="tuner_tone_stop">Arrêter le son</string>
+    <string name="tuner_tone_play">Jouer %1$s</string>
+    <string name="tuner_mic_error">Le micro n\'est pas disponible : une autre app l\'utilise peut-être.</string>
+    <string name="tuner_reference_title">%1$s de référence</string>
+    <string name="tuner_reference_hint">440 est le standard. Beaucoup d\'orchestres utilisent 442 ; 415 est le diapason baroque.</string>
+
+    <!-- Instruments -->
+    <string name="tuner_instrument_chromatic">Chromatique</string>
+    <string name="tuner_instrument_guitar">Guitare</string>
+    <string name="tuner_instrument_guitar_drop_d">Guitare Drop D</string>
+    <string name="tuner_instrument_bass_4">Basse 4 cordes</string>
+    <string name="tuner_instrument_bass_5">Basse 5 cordes</string>
+    <string name="tuner_instrument_ukulele">Ukulélé</string>
+    <string name="tuner_instrument_violin">Violon</string>
+    <string name="tuner_instrument_viola">Alto</string>
+    <string name="tuner_instrument_cello">Violoncelle</string>
+    <string name="tuner_instrument_mandolin">Mandoline</string>
+</resources>

@@ -21,6 +21,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider
+import it.michele.diapason.R
 import it.michele.diapason.data.SettingsRepository
 import it.michele.diapason.library.LibraryRepository
 import it.michele.diapason.library.Song
@@ -154,10 +155,9 @@ class PlayerEngine private constructor(context: Context) {
                 val message = when (error.errorCode) {
                     PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
                     PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
-                    -> "Questo formato non è ancora supportato (per esempio WMA, AIFF o APE). " +
-                        "Convertilo in mp3, m4a o flac e importalo di nuovo."
-                    PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> "Il file del brano non si trova più."
-                    else -> "Impossibile riprodurre questo file (${error.errorCodeName})."
+                    -> appContext.getString(R.string.error_play_unsupported)
+                    PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> appContext.getString(R.string.error_file_missing)
+                    else -> appContext.getString(R.string.error_play_generic, error.errorCodeName)
                 }
                 _state.update { it.copy(error = message) }
             }
@@ -309,6 +309,26 @@ class PlayerEngine private constructor(context: Context) {
     }
 
     // --- A-B loop ---
+
+    /** A button: puts A at the current position, or removes it if it is already set. */
+    fun toggleLoopA() {
+        if (_state.value.loopA == null) {
+            setLoopA()
+        } else {
+            _state.update { it.copy(loopA = null, loopEnabled = false) }
+            refreshLoop()
+        }
+    }
+
+    /** B button: puts B at the current position, or removes it if it is already set. */
+    fun toggleLoopB() {
+        if (_state.value.loopB == null) {
+            setLoopB()
+        } else {
+            _state.update { it.copy(loopB = null, loopEnabled = false) }
+            refreshLoop()
+        }
+    }
 
     fun setLoopA(ms: Long = positionMs) {
         _state.update {

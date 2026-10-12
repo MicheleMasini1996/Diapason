@@ -2,6 +2,7 @@ package it.michele.diapason.audio.separation
 
 import android.content.Context
 import android.util.Log
+import it.michele.diapason.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -37,9 +38,9 @@ class ModelStore(context: Context) {
         }
         if (sha256(part) != SHA256) {
             part.delete()
-            throw IllegalStateException("Il modello scaricato è danneggiato: riprova.")
+            throw UserFacingException(R.string.sep_error_model_corrupt)
         }
-        if (!part.renameTo(modelFile)) throw IllegalStateException("Impossibile salvare il modello.")
+        if (!part.renameTo(modelFile)) throw UserFacingException(R.string.sep_error_model_save)
         onProgress(1f)
     }
 
@@ -50,7 +51,7 @@ class ModelStore(context: Context) {
         connection.instanceFollowRedirects = true
         try {
             if (connection.responseCode !in 200..299) {
-                throw IllegalStateException("Download non riuscito (codice ${connection.responseCode}).")
+                throw UserFacingException(R.string.sep_error_download_code, connection.responseCode)
             }
             connection.inputStream.use { input ->
                 target.outputStream().use { output ->
@@ -69,7 +70,7 @@ class ModelStore(context: Context) {
         } catch (e: Exception) {
             Log.w(TAG, "Model download failed", e)
             target.delete()
-            throw if (e is IllegalStateException) e else IllegalStateException("Download non riuscito: controlla la connessione.")
+            throw if (e is UserFacingException) e else UserFacingException(R.string.sep_error_download)
         } finally {
             connection.disconnect()
         }

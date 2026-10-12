@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts shared by several screens: dialogs, headers, permissions, sharing. -->
+<resources>
+    <string name="common_settings">Réglages</string>
+    <string name="common_mic_denied">L\'autorisation a été refusée. Vous pouvez l\'activer dans Paramètres Android → Applications → Diapason → Autorisations.</string>
+    <string name="common_mic_allow">Autoriser le micro</string>
+    <string name="common_save">Enregistrer</string>
+    <string name="common_delete">Supprimer</string>
+    <string name="common_done">OK</string>
+    <string name="common_share_chooser">Partager « %1$s »</string>
+    <string name="common_share_default_name">Enregistrement</string>
+</resources>

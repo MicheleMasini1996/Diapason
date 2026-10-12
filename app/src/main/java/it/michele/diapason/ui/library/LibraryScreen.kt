@@ -66,12 +66,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import it.michele.diapason.R
 import it.michele.diapason.audio.player.PlayerUiState
 import it.michele.diapason.library.Folder
 import it.michele.diapason.library.IncomingAudio
@@ -131,7 +134,7 @@ fun LibraryScreen(onOpenSettings: () -> Unit) {
                             TextButton(onClick = {
                                 dialog = LibraryDialog.PutInFolders(m.putInFolder)
                                 vm.consumeMessage()
-                            }) { Text("Metti in cartella") }
+                            }) { Text(stringResource(R.string.library_put_in_folder)) }
                         }
                     }
                     m.undo != null -> {
@@ -139,7 +142,7 @@ fun LibraryScreen(onOpenSettings: () -> Unit) {
                             TextButton(onClick = {
                                 m.undo.invoke()
                                 vm.consumeMessage()
-                            }) { Text("Annulla") }
+                            }) { Text(stringResource(R.string.library_undo)) }
                         }
                     }
                     else -> null
@@ -178,13 +181,13 @@ private fun LibraryHome(vm: LibraryViewModel, onOpenSettings: () -> Unit, onDial
                     .fillMaxWidth()
                     .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
             ) {
-                Text("Libreria", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.library_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 FilledTonalButton(onClick = { picker.launch(AUDIO_TYPES) }) {
                     Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Aggiungi")
+                    Text(stringResource(R.string.library_add))
                 }
-                IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, contentDescription = "Impostazioni") }
+                IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, contentDescription = stringResource(R.string.library_settings)) }
             }
         }
 
@@ -198,19 +201,19 @@ private fun LibraryHome(vm: LibraryViewModel, onOpenSettings: () -> Unit, onDial
                 onClick = { vm.setSection(LibrarySection.SONGS) },
                 shape = SegmentedButtonDefaults.itemShape(0, 2),
                 icon = { Icon(Icons.Outlined.LibraryMusic, null, Modifier.size(18.dp)) },
-            ) { Text("Brani (${library.songs.size})") }
+            ) { Text(stringResource(R.string.library_section_songs, library.songs.size)) }
             SegmentedButton(
                 selected = section == LibrarySection.FOLDERS,
                 onClick = { vm.setSection(LibrarySection.FOLDERS) },
                 shape = SegmentedButtonDefaults.itemShape(1, 2),
                 icon = { Icon(Icons.Outlined.Folder, null, Modifier.size(18.dp)) },
-            ) { Text("Cartelle (${library.folders.size})") }
+            ) { Text(stringResource(R.string.library_section_folders, library.folders.size)) }
         }
 
         progress?.let {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Text(
-                    "Importo ${it.done + 1} di ${it.total}…",
+                    stringResource(R.string.library_importing, it.done + 1, it.total),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -244,18 +247,18 @@ private fun SelectionBar(count: Int, onClose: () -> Unit, onFolders: () -> Unit,
                 .fillMaxWidth()
                 .padding(horizontal = 4.dp, vertical = 4.dp),
         ) {
-            IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, contentDescription = "Annulla selezione") }
+            IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.library_clear_selection)) }
             Text(
-                if (count == 1) "1 selezionato" else "$count selezionati",
+                pluralStringResource(R.plurals.library_selected_count, count, count),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = onFolders) {
                 Icon(Icons.Outlined.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("In cartella")
+                Text(stringResource(R.string.library_to_folder))
             }
-            IconButton(onClick = onDelete) { Icon(Icons.Outlined.Delete, contentDescription = "Elimina") }
+            IconButton(onClick = onDelete) { Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.library_delete)) }
         }
     }
 }
@@ -276,11 +279,11 @@ private fun SongsSection(vm: LibraryViewModel, onAdd: () -> Unit, onDialog: (Lib
             OutlinedTextField(
                 value = query,
                 onValueChange = vm::setQuery,
-                placeholder = { Text("Cerca titolo, artista o note") },
+                placeholder = { Text(stringResource(R.string.library_search_hint)) },
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
-                        IconButton(onClick = { vm.setQuery("") }) { Icon(Icons.Outlined.Close, contentDescription = "Cancella ricerca") }
+                        IconButton(onClick = { vm.setQuery("") }) { Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.library_clear_search)) }
                     }
                 },
                 singleLine = true,
@@ -296,7 +299,7 @@ private fun SongsSection(vm: LibraryViewModel, onAdd: () -> Unit, onDialog: (Lib
             ) {
                 item { SortChip(sort, vm::setSort) }
                 items(SongFilter.entries) { f ->
-                    FilterChip(selected = f in filters, onClick = { vm.toggleFilter(f) }, label = { Text(f.label) })
+                    FilterChip(selected = f in filters, onClick = { vm.toggleFilter(f) }, label = { Text(stringResource(f.label)) })
                 }
             }
         }
@@ -304,7 +307,7 @@ private fun SongsSection(vm: LibraryViewModel, onAdd: () -> Unit, onDialog: (Lib
             !loaded -> Unit
             library.songs.isEmpty() -> EmptyLibrary(onAdd)
             songs.isEmpty() -> Text(
-                "Nessun brano corrisponde alla ricerca o ai filtri.",
+                stringResource(R.string.library_no_match),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
@@ -337,13 +340,13 @@ private fun SortChip(sort: SortOrder, onSort: (SortOrder) -> Unit) {
         FilterChip(
             selected = false,
             onClick = { open = true },
-            label = { Text("Ordina: ${sort.label}") },
+            label = { Text(stringResource(R.string.library_sort_label, stringResource(sort.label))) },
             trailingIcon = { Icon(Icons.Outlined.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp)) },
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             SortOrder.entries.forEach { order ->
                 DropdownMenuItem(
-                    text = { Text(order.label, fontWeight = if (order == sort) FontWeight.Bold else FontWeight.Normal) },
+                    text = { Text(stringResource(order.label), fontWeight = if (order == sort) FontWeight.Bold else FontWeight.Normal) },
                     onClick = {
                         open = false
                         onSort(order)
@@ -368,15 +371,14 @@ private fun FoldersSection(vm: LibraryViewModel, onDialog: (LibraryDialog) -> Un
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(16.dp)) {
                     Icon(Icons.Outlined.CreateNewFolder, contentDescription = null, tint = Palette.Accent)
                     Spacer(Modifier.width(12.dp))
-                    Text("Nuova cartella", fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.library_new_folder), fontWeight = FontWeight.Medium)
                 }
             }
         }
         if (library.folders.isEmpty()) {
             item {
                 Text(
-                    "Le cartelle raggruppano i brani, per esempio \"Concerto di maggio\" o \"Lezioni di canto\". " +
-                        "L'ordine dei brani dentro una cartella è la tua scaletta.",
+                    stringResource(R.string.library_folders_intro),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(8.dp),
@@ -411,9 +413,10 @@ private fun FolderCard(folder: Folder, songCount: Int, totalMs: Long, onOpen: ()
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(folder.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val count = pluralStringResource(R.plurals.library_song_count, songCount, songCount)
                 Text(
                     buildString {
-                        append(if (songCount == 1) "1 brano" else "$songCount brani")
+                        append(count)
                         if (totalMs > 0) append(" · ${formatTime(totalMs)}")
                     },
                     style = MaterialTheme.typography.bodySmall,
@@ -421,10 +424,10 @@ private fun FolderCard(folder: Folder, songCount: Int, totalMs: Long, onOpen: ()
                 )
             }
             Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "Opzioni cartella") }
+                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.library_folder_options)) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("Rinomina") }, onClick = { menu = false; onRename() })
-                    DropdownMenuItem(text = { Text("Elimina cartella") }, onClick = { menu = false; onDelete() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.library_rename)) }, onClick = { menu = false; onRename() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.library_delete_folder)) }, onClick = { menu = false; onDelete() })
                 }
             }
         }
@@ -467,7 +470,7 @@ internal fun SongRow(
                 ),
         ) {
             when {
-                selectionMode && selected -> Icon(Icons.Filled.CheckCircle, contentDescription = "Selezionato", tint = Palette.Accent)
+                selectionMode && selected -> Icon(Icons.Filled.CheckCircle, contentDescription = stringResource(R.string.library_selected), tint = Palette.Accent)
                 isCurrent -> Icon(
                     if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                     contentDescription = null,
@@ -502,10 +505,10 @@ internal fun SongRow(
                         modifier = Modifier.weight(1f, fill = false),
                     )
                 }
-                if (song.loops.isNotEmpty()) Badge(Icons.Outlined.Repeat, "${song.loops.size}", "loop salvati")
-                if (song.takes.isNotEmpty()) Badge(Icons.Outlined.Mic, "${song.takes.size}", "registrazioni")
-                if (song.stemsFileName != null) Badge(Icons.AutoMirrored.Outlined.CallSplit, null, "voce separata")
-                if (song.speed != 1.0) Badge(Icons.Outlined.Speed, "${(song.speed * 100).roundToInt()}%", "velocità")
+                if (song.loops.isNotEmpty()) Badge(Icons.Outlined.Repeat, "${song.loops.size}", stringResource(R.string.library_badge_loops))
+                if (song.takes.isNotEmpty()) Badge(Icons.Outlined.Mic, "${song.takes.size}", stringResource(R.string.library_badge_takes))
+                if (song.stemsFileName != null) Badge(Icons.AutoMirrored.Outlined.CallSplit, null, stringResource(R.string.library_badge_stems))
+                if (song.speed != 1.0) Badge(Icons.Outlined.Speed, "${(song.speed * 100).roundToInt()}%", stringResource(R.string.library_badge_speed))
             }
         }
         if (!selectionMode) menu()
@@ -527,17 +530,17 @@ private fun Badge(icon: ImageVector, text: String?, description: String) {
 internal fun SongMenu(song: Song, inFolder: Folder?, vm: LibraryViewModel, onDialog: (LibraryDialog) -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "Opzioni") }
+        IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.library_options)) }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(text = { Text("Modifica titolo e artista") }, onClick = { menu = false; onDialog(LibraryDialog.EditSong(song)) })
-            DropdownMenuItem(text = { Text("Cartelle…") }, onClick = { menu = false; onDialog(LibraryDialog.SongFolders(song)) })
+            DropdownMenuItem(text = { Text(stringResource(R.string.library_edit_title_artist)) }, onClick = { menu = false; onDialog(LibraryDialog.EditSong(song)) })
+            DropdownMenuItem(text = { Text(stringResource(R.string.library_folders_menu)) }, onClick = { menu = false; onDialog(LibraryDialog.SongFolders(song)) })
             if (inFolder != null) {
                 DropdownMenuItem(
-                    text = { Text("Togli da \"${inFolder.name}\"") },
+                    text = { Text(stringResource(R.string.library_remove_from, inFolder.name)) },
                     onClick = { menu = false; vm.removeFromFolder(inFolder.id, song) },
                 )
             }
-            DropdownMenuItem(text = { Text("Elimina") }, onClick = { menu = false; onDialog(LibraryDialog.DeleteSong(song)) })
+            DropdownMenuItem(text = { Text(stringResource(R.string.library_delete)) }, onClick = { menu = false; onDialog(LibraryDialog.DeleteSong(song)) })
         }
     }
 }
@@ -553,11 +556,10 @@ private fun EmptyLibrary(onAdd: () -> Unit) {
     ) {
         Icon(Icons.Outlined.LibraryMusic, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(64.dp))
         Spacer(Modifier.height(16.dp))
-        Text("La tua libreria è vuota.", style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.library_empty_title), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(8.dp))
         Text(
-            "Aggiungi le registrazioni su cui ti eserciti: mp3, m4a, wav, flac, ogg, opus e l'audio dei video. " +
-                "Puoi anche aprire un file da WhatsApp o dal file manager con \"Apri con Diapason\".",
+            stringResource(R.string.library_empty_text),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -566,7 +568,7 @@ private fun EmptyLibrary(onAdd: () -> Unit) {
         FilledTonalButton(onClick = onAdd) {
             Icon(Icons.Filled.Add, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text("Aggiungi brani")
+            Text(stringResource(R.string.library_add_songs))
         }
     }
 }
@@ -585,11 +587,13 @@ internal fun MiniPlayer(state: PlayerUiState, onToggle: () -> Unit, onOpen: () -
         ) {
             Column(Modifier.weight(1f)) {
                 Text(state.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+                val semitones = stringResource(R.string.library_mini_semitones, "${if (state.semitones > 0) "+" else ""}${state.semitones}")
+                val loop = stringResource(R.string.library_mini_loop)
                 Text(
                     buildString {
                         append("${(state.speed * 100).roundToInt()}%")
-                        if (state.semitones != 0) append(" · ${if (state.semitones > 0) "+" else ""}${state.semitones} st")
-                        if (state.loop != null) append(" · loop")
+                        if (state.semitones != 0) append(" · $semitones")
+                        if (state.loop != null) append(" · $loop")
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -603,7 +607,7 @@ internal fun MiniPlayer(state: PlayerUiState, onToggle: () -> Unit, onOpen: () -
             ) {
                 Icon(
                     if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = if (state.isPlaying) "Pausa" else "Riproduci",
+                    contentDescription = stringResource(if (state.isPlaying) R.string.library_pause else R.string.library_play),
                     tint = Palette.OnPrimary,
                 )
             }
@@ -633,70 +637,78 @@ private fun LibraryDialogs(vm: LibraryViewModel, dialog: LibraryDialog?, setDial
     when (dialog) {
         null -> Unit
         LibraryDialog.NewFolder -> TextInputDialog(
-            title = "Nuova cartella",
-            label = "Nome (es. Concerto di maggio)",
-            confirmText = "Crea",
+            title = stringResource(R.string.library_new_folder),
+            label = stringResource(R.string.library_folder_name_hint),
+            confirmText = stringResource(R.string.library_create),
             onDismiss = close,
             onConfirm = { name, _ -> vm.createFolder(name); close() },
         )
         is LibraryDialog.NewFolderFor -> TextInputDialog(
-            title = "Nuova cartella",
-            label = "Nome",
-            confirmText = "Crea",
+            title = stringResource(R.string.library_new_folder),
+            label = stringResource(R.string.library_name),
+            confirmText = stringResource(R.string.library_create),
             onDismiss = close,
             onConfirm = { name, _ -> vm.createFolderWith(name, dialog.songIds); close() },
         )
         is LibraryDialog.RenameFolder -> TextInputDialog(
-            title = "Rinomina cartella",
-            label = "Nome",
+            title = stringResource(R.string.library_rename_folder),
+            label = stringResource(R.string.library_name),
             initial = dialog.folder.name,
             onDismiss = close,
             onConfirm = { name, _ -> vm.renameFolder(dialog.folder.id, name); close() },
         )
         is LibraryDialog.DeleteFolder -> ConfirmDialog(
-            title = "Eliminare la cartella?",
-            message = "I brani restano nella libreria: viene eliminata solo la cartella \"${dialog.folder.name}\".",
+            title = stringResource(R.string.library_delete_folder_title),
+            message = stringResource(R.string.library_delete_folder_msg, dialog.folder.name),
             onDismiss = close,
             onConfirm = { vm.deleteFolder(dialog.folder.id); close() },
         )
         is LibraryDialog.EditSong -> TextInputDialog(
-            title = "Modifica brano",
-            label = "Titolo",
+            title = stringResource(R.string.library_edit_song),
+            label = stringResource(R.string.library_field_title),
             initial = dialog.song.title,
-            secondLabel = "Artista",
+            secondLabel = stringResource(R.string.library_field_artist),
             secondInitial = dialog.song.artist,
             onDismiss = close,
             onConfirm = { title, artist -> vm.editSongInfo(dialog.song, title, artist); close() },
         )
         is LibraryDialog.DeleteSong -> ConfirmDialog(
-            title = "Eliminare il brano?",
-            message = "\"${dialog.song.title}\" verrà tolto dalla libreria insieme a loop, note e registrazioni. Il file originale sul telefono non viene toccato.",
+            title = stringResource(R.string.library_delete_song_title),
+            message = stringResource(R.string.library_delete_song_msg, dialog.song.title),
             onDismiss = close,
             onConfirm = { vm.deleteSong(dialog.song); close() },
         )
         is LibraryDialog.DeleteSelection -> ConfirmDialog(
-            title = if (dialog.count == 1) "Eliminare il brano?" else "Eliminare ${dialog.count} brani?",
-            message = "Verranno tolti dalla libreria insieme a loop, note e registrazioni. I file originali sul telefono non vengono toccati.",
+            title = if (dialog.count == 1) {
+                stringResource(R.string.library_delete_song_title)
+            } else {
+                pluralStringResource(R.plurals.library_delete_songs_title, dialog.count, dialog.count)
+            },
+            message = stringResource(R.string.library_delete_songs_msg),
             onDismiss = close,
             onConfirm = { vm.deleteSelection(); close() },
         )
         is LibraryDialog.SongFolders -> MultiChoiceDialog(
-            title = "Cartelle di \"${dialog.song.title}\"",
+            title = stringResource(R.string.library_song_folders_title, dialog.song.title),
             items = library.folders,
             label = { it.name },
             initiallyChecked = library.folders.filter { dialog.song.id in it.songIds }.toSet(),
-            emptyText = "Non hai ancora cartelle.",
-            extraAction = "+ Nuova cartella" to { setDialog(LibraryDialog.NewFolderFor(listOf(dialog.song.id))) },
+            emptyText = stringResource(R.string.library_no_folders),
+            extraAction = stringResource(R.string.library_new_folder_plus) to { setDialog(LibraryDialog.NewFolderFor(listOf(dialog.song.id))) },
             onDismiss = close,
             onConfirm = { chosen -> vm.setSongFolders(dialog.song, chosen.map { it.id }.toSet()); close() },
         )
         is LibraryDialog.PutInFolders -> MultiChoiceDialog(
-            title = if (dialog.songIds.size == 1) "Metti in cartella" else "Metti ${dialog.songIds.size} brani in cartella",
+            title = if (dialog.songIds.size == 1) {
+                stringResource(R.string.library_put_in_folder)
+            } else {
+                pluralStringResource(R.plurals.library_put_songs_in_folder, dialog.songIds.size, dialog.songIds.size)
+            },
             items = library.folders,
             label = { it.name },
             initiallyChecked = emptySet(),
-            emptyText = "Non hai ancora cartelle.",
-            extraAction = "+ Nuova cartella" to { setDialog(LibraryDialog.NewFolderFor(dialog.songIds)) },
+            emptyText = stringResource(R.string.library_no_folders),
+            extraAction = stringResource(R.string.library_new_folder_plus) to { setDialog(LibraryDialog.NewFolderFor(dialog.songIds)) },
             onDismiss = close,
             onConfirm = { chosen -> vm.addToFolders(dialog.songIds, chosen.map { it.id }.toSet()); close() },
         )

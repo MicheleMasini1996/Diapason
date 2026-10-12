@@ -3,6 +3,7 @@ package it.michele.diapason.audio.separation
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
+import it.michele.diapason.R
 import it.michele.diapason.audio.recorder.FlacEncoder
 import it.michele.diapason.library.LibraryRepository
 import it.michele.diapason.library.Song
@@ -118,7 +119,8 @@ class SeparationManager private constructor(context: Context) {
             throw e
         } catch (e: Throwable) {
             Log.e(TAG, "Separation failed", e)
-            val message = (e as? IllegalStateException)?.message ?: "La separazione non è riuscita."
+            val message = (e as? UserFacingException)?.let { appContext.getString(it.messageRes, *it.args) }
+                ?: appContext.getString(R.string.sep_error_generic)
             _state.value = SeparationState(error = song.id to message)
         } finally {
             temp.delete()

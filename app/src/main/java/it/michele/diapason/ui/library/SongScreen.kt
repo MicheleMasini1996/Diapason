@@ -64,13 +64,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.michele.diapason.R
 import it.michele.diapason.audio.player.LoopRange
 import it.michele.diapason.audio.player.PlayerUiState
 import it.michele.diapason.audio.separation.SeparationService
@@ -96,6 +99,9 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.snapshotFlow
 import kotlin.math.roundToInt
+
+/** Rough size of the separated file, shown in the separation explanation. */
+private const val SEPARATION_MB_PER_MINUTE = 12
 
 private sealed interface SongDialog {
     data object EditInfo : SongDialog
@@ -166,8 +172,8 @@ fun SongScreen(vm: LibraryViewModel, song: Song, onBack: () -> Unit) {
                 onToggle = vm.engine::togglePlay,
                 onBack = { vm.engine.seekBy(-5_000) },
                 onForward = { vm.engine.seekBy(5_000) },
-                onA = { vm.engine.setLoopA() },
-                onB = { vm.engine.setLoopB() },
+                onA = vm.engine::toggleLoopA,
+                onB = vm.engine::toggleLoopB,
             )
             LoopStatus(
                 a = player.loopA,
@@ -187,9 +193,9 @@ fun SongScreen(vm: LibraryViewModel, song: Song, onBack: () -> Unit) {
 
             Spacer(Modifier.height(12.dp))
             PrimaryTabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background) {
-                Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Loop (${song.loops.size})") })
-                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Registra (${song.takes.size})") })
-                Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Note") })
+                Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.song_tab_loops, song.loops.size)) })
+                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.song_tab_takes, song.takes.size)) })
+                Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text(stringResource(R.string.song_tab_notes)) })
             }
             Spacer(Modifier.height(8.dp))
             when (tab) {
@@ -216,44 +222,44 @@ fun SongScreen(vm: LibraryViewModel, song: Song, onBack: () -> Unit) {
     when (val d = dialog) {
         null -> Unit
         SongDialog.EditInfo -> TextInputDialog(
-            title = "Modifica brano",
-            label = "Titolo",
+            title = stringResource(R.string.song_edit_title),
+            label = stringResource(R.string.song_field_title),
             initial = song.title,
-            secondLabel = "Artista",
+            secondLabel = stringResource(R.string.song_field_artist),
             secondInitial = song.artist,
             onDismiss = { dialog = null },
             onConfirm = { t, a -> vm.editSongInfo(song, t, a); dialog = null },
         )
         SongDialog.Delete -> ConfirmDialog(
-            title = "Eliminare il brano?",
-            message = "\"${song.title}\" verrà tolto dalla libreria insieme a loop, note e registrazioni.",
+            title = stringResource(R.string.song_delete_title),
+            message = stringResource(R.string.song_delete_message, song.title),
             onDismiss = { dialog = null },
             onConfirm = { dialog = null; vm.deleteSong(song) },
         )
         is SongDialog.SaveLoop -> TextInputDialog(
-            title = "Salva loop",
-            label = "Nome (es. Ritornello)",
-            initial = "Loop ${song.loops.size + 1}",
+            title = stringResource(R.string.song_save_loop),
+            label = stringResource(R.string.song_loop_name_hint),
+            initial = stringResource(R.string.song_loop_default_name, song.loops.size + 1),
             onDismiss = { dialog = null },
             onConfirm = { name, _ -> vm.saveLoop(song, name, d.range); dialog = null; tab = 0 },
         )
         is SongDialog.RenameLoop -> TextInputDialog(
-            title = "Rinomina loop",
-            label = "Nome",
+            title = stringResource(R.string.song_rename_loop_title),
+            label = stringResource(R.string.song_field_name),
             initial = d.loop.name,
             onDismiss = { dialog = null },
             onConfirm = { name, _ -> vm.renameLoop(song, d.loop, name); dialog = null },
         )
         is SongDialog.RenameTake -> TextInputDialog(
-            title = "Rinomina registrazione",
-            label = "Nome",
+            title = stringResource(R.string.song_rename_take_title),
+            label = stringResource(R.string.song_field_name),
             initial = d.take.name,
             onDismiss = { dialog = null },
             onConfirm = { name, _ -> vm.renameTake(song, d.take.id, name); dialog = null },
         )
         is SongDialog.DeleteTake -> ConfirmDialog(
-            title = "Eliminare la registrazione?",
-            message = "\"${d.take.name}\" verrà eliminata definitivamente.",
+            title = stringResource(R.string.song_delete_take_title),
+            message = stringResource(R.string.song_delete_take_message, d.take.name),
             onDismiss = { dialog = null },
             onConfirm = { vm.deleteTake(song, d.take.id); dialog = null },
         )
@@ -276,19 +282,19 @@ private fun SeparationCard(vm: LibraryViewModel, song: Song, player: PlayerUiSta
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "Voce e base",
+                    stringResource(R.string.song_sep_title),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
                 if (song.stemsFileName != null) {
-                    TextButton(onClick = { confirmDelete = true }) { Text("Elimina separazione") }
+                    TextButton(onClick = { confirmDelete = true }) { Text(stringResource(R.string.song_sep_delete)) }
                 }
             }
             val running = separation.step
             when {
                 separation.songId == song.id && running != null -> {
-                    val (text, progress) = SeparationService.describe(running)
+                    val (text, progress) = SeparationService.describe(LocalContext.current, running)
                     Text(text)
                     if (progress >= 0) {
                         LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
@@ -296,48 +302,52 @@ private fun SeparationCard(vm: LibraryViewModel, song: Song, player: PlayerUiSta
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
                     Text(
-                        "Puoi usare il telefono o spegnere lo schermo: la separazione continua da sola.",
+                        stringResource(R.string.song_sep_background),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    TextButton(onClick = vm::cancelSeparation) { Text("Annulla") }
+                    TextButton(onClick = vm::cancelSeparation) { Text(stringResource(R.string.common_cancel)) }
                 }
                 song.stemsFileName != null -> {
-                    StemSlider("Voce", player.voiceVolume) { vm.engine.setStemVolumes(it, player.baseVolume) }
-                    StemSlider("Base", player.baseVolume) { vm.engine.setStemVolumes(player.voiceVolume, it) }
+                    StemSlider(stringResource(R.string.song_stem_voice), player.voiceVolume) { vm.engine.setStemVolumes(it, player.baseVolume) }
+                    StemSlider(stringResource(R.string.song_stem_backing), player.baseVolume) { vm.engine.setStemVolumes(player.voiceVolume, it) }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(Triple("Tutto", 1f, 1f), Triple("Solo base", 0f, 1f), Triple("Solo voce", 1f, 0f)).forEach { (label, v, b) ->
+                        listOf(
+                            Triple(R.string.song_mix_all, 1f, 1f),
+                            Triple(R.string.song_mix_backing_only, 0f, 1f),
+                            Triple(R.string.song_mix_voice_only, 1f, 0f),
+                        ).forEach { (label, v, b) ->
                             FilterChip(
                                 selected = player.voiceVolume == v && player.baseVolume == b,
                                 onClick = { vm.engine.setStemVolumes(v, b) },
-                                label = { Text(label) },
+                                label = { Text(stringResource(label)) },
                             )
                         }
                     }
                 }
                 running != null -> Text(
-                    "Sto separando un altro brano: quando ha finito puoi separare anche questo.",
+                    stringResource(R.string.song_sep_other_running),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 else -> {
                     Text(
-                        "L'intelligenza artificiale divide la voce dalla musica: togli la voce per cantarci sopra, " +
-                            "oppure ascolta solo la voce per impararla.",
+                        stringResource(R.string.song_sep_intro),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     separation.error?.takeIf { it.first == song.id }?.let { (_, message) ->
                         Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
-                    FilledTonalButton(onClick = { vm.startSeparation(song) }) { Text("Separa voce e base") }
+                    FilledTonalButton(onClick = { vm.startSeparation(song) }) { Text(stringResource(R.string.song_sep_start)) }
+                    val firstTime = if (!vm.separation.models.isReady) stringResource(R.string.song_sep_first_download) + " " else ""
+                    val minutes = (song.durationMs * 2 / 60_000).coerceAtLeast(1)
+                    val cost = if (song.durationMs > 0) {
+                        stringResource(R.string.song_sep_cost, minutes, SEPARATION_MB_PER_MINUTE)
+                    } else {
+                        stringResource(R.string.song_sep_cost_no_duration, SEPARATION_MB_PER_MINUTE)
+                    }
                     Text(
-                        buildString {
-                            if (!vm.separation.models.isReady) append("La prima volta scarica il modello (67 MB, meglio con il Wi-Fi). ")
-                            val minutes = (song.durationMs * 2 / 60_000).coerceAtLeast(1)
-                            append("Richiede circa il doppio della durata del brano")
-                            if (song.durationMs > 0) append(" (qui circa $minutes min)")
-                            append(" e circa 12 MB per minuto di musica. Meglio con il telefono in carica.")
-                        },
+                        firstTime + cost,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -349,8 +359,8 @@ private fun SeparationCard(vm: LibraryViewModel, song: Song, player: PlayerUiSta
     if (confirmDelete) {
         val mb = vm.stemsSizeBytes(song) / 1_000_000
         ConfirmDialog(
-            title = "Eliminare la separazione?",
-            message = "Liberi $mb MB. Il brano originale resta; potrai separarlo di nuovo quando vuoi.",
+            title = stringResource(R.string.song_sep_delete_title),
+            message = stringResource(R.string.song_sep_delete_message, mb),
             onDismiss = { confirmDelete = false },
             onConfirm = {
                 confirmDelete = false
@@ -365,7 +375,7 @@ private fun StemSlider(label: String, value: Float, onChange: (Float) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, modifier = Modifier.width(56.dp))
         Slider(value = value, onValueChange = onChange, modifier = Modifier.weight(1f))
-        Text("${(value * 100).roundToInt()}%", modifier = Modifier.width(48.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        Text(stringResource(R.string.player_percent, (value * 100).roundToInt()), modifier = Modifier.width(48.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
     }
 }
 
@@ -378,7 +388,7 @@ private fun SongTopBar(song: Song, onBack: () -> Unit, onEdit: () -> Unit, onDel
             .fillMaxWidth()
             .padding(horizontal = 4.dp, vertical = 4.dp),
     ) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Torna alla libreria") }
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.song_back_to_library)) }
         Column(
             Modifier
                 .weight(1f)
@@ -396,10 +406,10 @@ private fun SongTopBar(song: Song, onBack: () -> Unit, onEdit: () -> Unit, onDel
             }
         }
         Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "Opzioni") }
+            IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.song_options)) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Modifica titolo e artista") }, onClick = { menu = false; onEdit() })
-                DropdownMenuItem(text = { Text("Elimina brano") }, onClick = { menu = false; onDelete() })
+                DropdownMenuItem(text = { Text(stringResource(R.string.song_menu_edit)) }, onClick = { menu = false; onEdit() })
+                DropdownMenuItem(text = { Text(stringResource(R.string.song_menu_delete)) }, onClick = { menu = false; onDelete() })
             }
         }
     }
@@ -416,7 +426,7 @@ private fun LoopStatus(
 ) {
     if (a == null && b == null) {
         Text(
-            "Premi A all'inizio e B alla fine del passaggio da ripetere.",
+            stringResource(R.string.song_loop_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
@@ -436,16 +446,19 @@ private fun LoopStatus(
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp, end = 4.dp)) {
             Icon(Icons.Outlined.Repeat, contentDescription = null, tint = if (enabled) Palette.Accent else Palette.TextDim)
             Spacer(Modifier.width(8.dp))
+            val end = b?.let(::formatTimePrecise) ?: stringResource(R.string.song_loop_press_b)
             Text(
-                "${a?.let(::formatTimePrecise) ?: "—"}  →  ${b?.let(::formatTimePrecise) ?: "premi B"}",
+                "${a?.let(::formatTimePrecise) ?: "—"}  →  $end",
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
             )
             if (a != null && b != null) {
                 Switch(checked = enabled, onCheckedChange = onToggle)
-                IconButton(onClick = { onSave(LoopRange(a, b)) }) { Icon(Icons.Outlined.Save, contentDescription = "Salva loop") }
+                IconButton(onClick = { onSave(LoopRange(a, b)) }) {
+                    Icon(Icons.Outlined.Save, contentDescription = stringResource(R.string.song_save_loop))
+                }
             }
-            TextButton(onClick = onClear) { Text("Togli") }
+            TextButton(onClick = onClear) { Text(stringResource(R.string.song_loop_clear)) }
         }
     }
 }
@@ -459,7 +472,7 @@ private fun LoopsTab(
     onDelete: (SavedLoop) -> Unit,
 ) {
     if (song.loops.isEmpty()) {
-        EmptyHint("Nessun loop salvato. Imposta A e B, poi premi il dischetto per salvare il passaggio con un nome (es. \"Ritornello\").")
+        EmptyHint(stringResource(R.string.song_loops_empty))
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -485,10 +498,12 @@ private fun LoopsTab(
                         )
                     }
                     Box {
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "Opzioni loop") }
+                        IconButton(onClick = { menu = true }) {
+                            Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.song_loop_options))
+                        }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(text = { Text("Rinomina") }, onClick = { menu = false; onRename(loop) })
-                            DropdownMenuItem(text = { Text("Elimina") }, onClick = { menu = false; onDelete(loop) })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.song_rename)) }, onClick = { menu = false; onRename(loop) })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.song_delete)) }, onClick = { menu = false; onDelete(loop) })
                         }
                     }
                 }
@@ -538,11 +553,11 @@ private fun TakesTab(
                 } else {
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Suona la base mentre registro", modifier = Modifier.weight(1f))
+                            Text(stringResource(R.string.song_play_backing_while_recording), modifier = Modifier.weight(1f))
                             Switch(checked = withBase, onCheckedChange = { withBase = it })
                         }
                         Text(
-                            if (withBase) "Usa le cuffie: così il microfono sente solo la tua voce." else "Registra solo la tua voce.",
+                            stringResource(if (withBase) R.string.song_headphones_hint else R.string.song_record_voice_only_hint),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -551,7 +566,7 @@ private fun TakesTab(
             }
             if (micDenied) {
                 Text(
-                    "Serve il permesso del microfono per registrare.",
+                    stringResource(R.string.song_mic_permission_needed),
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = 8.dp),
@@ -562,7 +577,7 @@ private fun TakesTab(
 
     Spacer(Modifier.height(8.dp))
     if (song.takes.isEmpty()) {
-        EmptyHint("Nessuna registrazione. Registrati mentre canti o suoni, poi riascoltati da solo o sopra la base.")
+        EmptyHint(stringResource(R.string.song_takes_empty))
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -595,7 +610,7 @@ private fun RecordButton(recording: Boolean, onClick: () -> Unit) {
     ) {
         Icon(
             if (recording) Icons.Filled.Stop else Icons.Filled.FiberManualRecord,
-            contentDescription = if (recording) "Ferma registrazione" else "Registra",
+            contentDescription = stringResource(if (recording) R.string.song_stop_recording else R.string.song_record),
             tint = Palette.Bad,
             modifier = Modifier.size(36.dp),
         )
@@ -620,7 +635,7 @@ private fun RecordingInfo(vm: LibraryViewModel, state: TakeState) {
         }
     }
     Column {
-        Text("Registrazione… ${formatTime(elapsed)}", fontWeight = FontWeight.Medium, color = Palette.Bad)
+        Text(stringResource(R.string.song_recording_elapsed, formatTime(elapsed)), fontWeight = FontWeight.Medium, color = Palette.Bad)
         Spacer(Modifier.height(6.dp))
         Box(
             Modifier
@@ -636,7 +651,7 @@ private fun RecordingInfo(vm: LibraryViewModel, state: TakeState) {
             )
         }
         Text(
-            if (state.recordingWithBase) "con la base" else "solo voce",
+            stringResource(if (state.recordingWithBase) R.string.song_recording_with_backing else R.string.song_recording_voice_only),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -666,32 +681,37 @@ private fun TakeRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(take.name, fontWeight = FontWeight.Medium)
-                    val date = java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.ITALIAN).format(java.util.Date(take.createdAt))
+                    val locale = LocalConfiguration.current.locales[0]
+                    val date = java.text.SimpleDateFormat("d MMM, HH:mm", locale).format(java.util.Date(take.createdAt))
+                    val backing = if (take.withBase) {
+                        " · " + stringResource(R.string.song_take_backing_speed, (take.speed * 100).roundToInt())
+                    } else {
+                        ""
+                    }
                     Text(
-                        buildString {
-                            append("$date · ${formatTime(take.durationMs)}")
-                            if (take.withBase) append(" · base ${(take.speed * 100).roundToInt()}%")
-                        },
+                        "$date · ${formatTime(take.durationMs)}$backing",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "Opzioni registrazione") }
+                    IconButton(onClick = { menu = true }) {
+                        Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.song_take_options))
+                    }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(
                             leadingIcon = { Icon(Icons.Outlined.Edit, null) },
-                            text = { Text("Rinomina") },
+                            text = { Text(stringResource(R.string.song_rename)) },
                             onClick = { menu = false; onRename() },
                         )
                         DropdownMenuItem(
                             leadingIcon = { Icon(Icons.Outlined.Share, null) },
-                            text = { Text("Condividi") },
+                            text = { Text(stringResource(R.string.song_share)) },
                             onClick = { menu = false; onShare() },
                         )
                         DropdownMenuItem(
                             leadingIcon = { Icon(Icons.Outlined.Delete, null) },
-                            text = { Text("Elimina") },
+                            text = { Text(stringResource(R.string.song_delete)) },
                             onClick = { menu = false; onDelete() },
                         )
                     }
@@ -702,18 +722,18 @@ private fun TakeRow(
                     FilledTonalButton(onClick = onStop) {
                         Icon(Icons.Filled.Stop, null)
                         Spacer(Modifier.width(6.dp))
-                        Text("Ferma")
+                        Text(stringResource(R.string.common_stop))
                     }
                 } else {
                     AssistChip(
                         onClick = { onPlay(false) },
-                        label = { Text("Ascolta") },
+                        label = { Text(stringResource(R.string.song_listen)) },
                         leadingIcon = { Icon(Icons.Outlined.PlayArrow, null) },
                     )
                     if (take.withBase) {
                         AssistChip(
                             onClick = { onPlay(true) },
-                            label = { Text("Con la base") },
+                            label = { Text(stringResource(R.string.song_with_backing)) },
                             leadingIcon = { Icon(Icons.Outlined.Headphones, null) },
                         )
                     }
@@ -724,12 +744,12 @@ private fun TakeRow(
                 // Bluetooth headphones add delay: let the user line the voice up with the base by ear.
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "Sincronia voce: ${take.syncOffsetMs} ms",
+                        stringResource(R.string.song_voice_sync, take.syncOffsetMs),
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = { onSync(+25) }) { Text("Voce prima") }
-                    TextButton(onClick = { onSync(-25) }) { Text("Voce dopo") }
+                    TextButton(onClick = { onSync(+25) }) { Text(stringResource(R.string.song_voice_earlier)) }
+                    TextButton(onClick = { onSync(-25) }) { Text(stringResource(R.string.song_voice_later)) }
                 }
             }
         }
@@ -772,13 +792,13 @@ private fun NotesTab(song: Song, onSave: (String) -> Unit) {
     OutlinedTextField(
         value = text,
         onValueChange = { text = it },
-        placeholder = { Text("Appunti, accordi, testo della canzone…") },
+        placeholder = { Text(stringResource(R.string.song_notes_placeholder)) },
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 220.dp),
     )
     Text(
-        "Le note si salvano da sole.",
+        stringResource(R.string.song_notes_autosave),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 4.dp),

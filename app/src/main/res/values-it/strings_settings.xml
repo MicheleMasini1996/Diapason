@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts of the settings screen. -->
+<resources>
+    <string name="settings_title">Impostazioni</string>
+    <string name="settings_back">Indietro</string>
+    <string name="settings_language">Lingua</string>
+    <string name="settings_language_auto">Come il telefono</string>
+    <string name="settings_notes">Nomi delle note</string>
+    <string name="settings_naming">Sistema</string>
+    <string name="settings_solfege">Do Re Mi</string>
+    <string name="settings_letters">C D E</string>
+    <string name="settings_accidentals">Alterazioni</string>
+    <string name="settings_sharps">Diesis ♯</string>
+    <string name="settings_flats">Bemolle ♭</string>
+    <string name="settings_octave">Numero di ottava</string>
+    <string name="settings_octave_scientific">Do centrale = %1$s4</string>
+    <string name="settings_octave_franco">Do centrale = %1$s3</string>
+    <string name="settings_octave_hint">%1$s4 è l\'uso internazionale. %1$s3 è l\'indice tradizionale italiano/francese: con questa scelta il La a 440 Hz si chiama %2$s3.</string>
+    <string name="settings_tuner">Accordatore</string>
+    <string name="settings_reference">%1$s di riferimento</string>
+    <string name="settings_tuner_tolerance">Considera intonato entro</string>
+    <string name="settings_cents_value">±%1$d cent</string>
+    <string name="settings_voice">Voce e microfono</string>
+    <string name="settings_voice_tolerance">Nota cantata intonata entro</string>
+    <string name="settings_sensitivity">Sensibilità del microfono</string>
+    <string name="settings_sensitivity_high">alta</string>
+    <string name="settings_sensitivity_medium">media</string>
+    <string name="settings_sensitivity_low">bassa</string>
+    <string name="settings_sensitivity_hint">Abbassa la sensibilità se l\'app reagisce ai rumori di fondo; alzala se non sente suoni deboli.</string>
+    <string name="settings_player">Player</string>
+    <string name="settings_stretch_quality">Qualità del rallentamento</string>
+    <string name="settings_quality_best">Massima</string>
+    <string name="settings_quality_battery">Risparmio batteria</string>
+    <string name="settings_quality_hint">\"Massima\" suona meglio, soprattutto su voci e mix completi, ma consuma più batteria. Vale dal prossimo brano o salto nel brano.</string>
+    <string name="settings_formants">Mantieni il timbro della voce</string>
+    <string name="settings_formants_desc">Quando cambi tonalità, la voce non suona \"da cartone animato\".</string>
+    <string name="settings_recorder">Registratore</string>
+    <string name="settings_rec_format">Formato delle nuove registrazioni</string>
+    <string name="settings_rec_flac">FLAC (senza perdita)</string>
+    <string name="settings_rec_m4a">M4A (leggero)</string>
+    <string name="settings_rec_hint">FLAC conserva ogni dettaglio (circa 10 MB al minuto) e resta leggibile anche se il telefono si spegne durante la registrazione. M4A occupa circa 2 MB al minuto.</string>
+    <string name="settings_screen">Schermo</string>
+    <string name="settings_screen_on">Tieni lo schermo acceso</string>
+    <string name="settings_screen_on_desc">In accordatore, voce e metronomo lo schermo non si spegne.</string>
+    <string name="settings_about">Informazioni</string>
+    <string name="settings_version">Diapason %1$s</string>
+    <string name="settings_licence">Diapason è software libero con licenza GNU GPL v3: chi riceve l\'app può chiederne il codice sorgente, e può condividerla e modificarla con la stessa licenza.</string>
+    <string name="settings_credits">Rallentamento e tonalità: Rubber Band Library (GPL). Lettura dei formati audio: AndroidX Media3 ed FFmpeg (LGPL). Separazione della voce: ONNX Runtime (MIT) con il modello Kim_Vocal_2 del progetto Ultimate Vocal Remover.</string>
+</resources>

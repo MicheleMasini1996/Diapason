@@ -47,9 +47,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import it.michele.diapason.R
 import it.michele.diapason.audio.player.PlayerEngine
 import it.michele.diapason.audio.player.PlayerUiState
 import it.michele.diapason.ui.components.formatTime
@@ -173,7 +178,7 @@ fun TransportRow(
     ) {
         LoopMarkerButton("A", isSet = state.loopA != null, onClick = onA)
         IconButton(onClick = onBack, modifier = Modifier.size(56.dp)) {
-            Icon(Icons.Outlined.Replay5, contentDescription = "Indietro 5 secondi", modifier = Modifier.size(32.dp))
+            Icon(Icons.Outlined.Replay5, contentDescription = stringResource(R.string.player_back_5s), modifier = Modifier.size(32.dp))
         }
         FilledIconButton(
             onClick = onToggle,
@@ -182,12 +187,12 @@ fun TransportRow(
         ) {
             Icon(
                 if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                contentDescription = if (state.isPlaying) "Pausa" else "Riproduci",
+                contentDescription = stringResource(if (state.isPlaying) R.string.player_pause else R.string.player_play),
                 modifier = Modifier.size(40.dp),
             )
         }
         IconButton(onClick = onForward, modifier = Modifier.size(56.dp)) {
-            Icon(Icons.Outlined.Forward5, contentDescription = "Avanti 5 secondi", modifier = Modifier.size(32.dp))
+            Icon(Icons.Outlined.Forward5, contentDescription = stringResource(R.string.player_forward_5s), modifier = Modifier.size(32.dp))
         }
         LoopMarkerButton("B", isSet = state.loopB != null, onClick = onB)
     }
@@ -196,9 +201,13 @@ fun TransportRow(
 @Composable
 private fun LoopMarkerButton(label: String, isSet: Boolean, onClick: () -> Unit) {
     val color = if (isSet) Palette.Accent else MaterialTheme.colorScheme.onSurfaceVariant
+    // Screen readers say what a tap will do: set the marker here, or remove it.
+    val description = stringResource(if (isSet) R.string.player_marker_remove else R.string.player_marker_set, label)
     OutlinedIconButton(
         onClick = onClick,
-        modifier = Modifier.size(48.dp),
+        modifier = Modifier
+            .size(48.dp)
+            .semantics { contentDescription = description },
         border = androidx.compose.foundation.BorderStroke(1.5.dp, color),
         colors = IconButtonDefaults.outlinedIconButtonColors(
             containerColor = if (isSet) Palette.Accent.copy(alpha = 0.15f) else Color.Transparent,
@@ -214,13 +223,15 @@ private val SPEED_PRESETS = listOf(0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 1.0)
 @Composable
 fun SpeedCard(speed: Double, onSpeed: (Double) -> Unit) {
     ControlCard(
-        title = "Velocità",
-        value = "${(speed * 100).roundToInt()}%",
-        hint = when {
-            speed < 1.0 -> "più lento, stesse note"
-            speed > 1.0 -> "più veloce, stesse note"
-            else -> "originale"
-        },
+        title = stringResource(R.string.player_speed),
+        value = stringResource(R.string.player_percent, (speed * 100).roundToInt()),
+        hint = stringResource(
+            when {
+                speed < 1.0 -> R.string.player_speed_slower
+                speed > 1.0 -> R.string.player_speed_faster
+                else -> R.string.player_original
+            },
+        ),
         onMinus = { onSpeed(stepSpeed(speed, -1)) },
         onPlus = { onSpeed(stepSpeed(speed, +1)) },
     ) {
@@ -234,7 +245,7 @@ fun SpeedCard(speed: Double, onSpeed: (Double) -> Unit) {
                 FilterChip(
                     selected = abs(speed - p) < 0.005,
                     onClick = { onSpeed(p) },
-                    label = { Text("${(p * 100).roundToInt()}%") },
+                    label = { Text(stringResource(R.string.player_percent, (p * 100).roundToInt())) },
                 )
             }
         }
@@ -252,30 +263,28 @@ private fun stepSpeed(speed: Double, direction: Int): Double {
 @Composable
 fun PitchCard(semitones: Int, cents: Int, onPitch: (Int, Int) -> Unit) {
     ControlCard(
-        title = "Tonalità",
-        value = when {
-            semitones == 0 -> "0"
-            semitones > 0 -> "+$semitones"
-            else -> "$semitones"
-        } + " st",
-        hint = when {
-            semitones == 0 && cents == 0 -> "originale"
-            semitones > 0 -> "più acuta, stessa velocità"
-            semitones < 0 -> "più grave, stessa velocità"
-            else -> "solo intonazione fine"
-        },
+        title = stringResource(R.string.player_key),
+        value = stringResource(R.string.player_semitones, if (semitones > 0) "+$semitones" else "$semitones"),
+        hint = stringResource(
+            when {
+                semitones == 0 && cents == 0 -> R.string.player_original
+                semitones > 0 -> R.string.player_key_higher
+                semitones < 0 -> R.string.player_key_lower
+                else -> R.string.player_fine_only
+            },
+        ),
         onMinus = { onPitch(semitones - 1, cents) },
         onPlus = { onPitch(semitones + 1, cents) },
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "Intonazione fine",
+                stringResource(R.string.player_fine_tuning),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
             Text(
-                "${if (cents > 0) "+" else ""}$cents cent",
+                pluralStringResource(R.plurals.player_cents, abs(cents), if (cents > 0) "+$cents" else "$cents"),
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Medium,
             )
@@ -287,7 +296,7 @@ fun PitchCard(semitones: Int, cents: Int, onPitch: (Int, Int) -> Unit) {
             steps = 19,
         )
         if (semitones != 0 || cents != 0) {
-            TextButton(onClick = { onPitch(0, 0) }) { Text("Torna all'originale") }
+            TextButton(onClick = { onPitch(0, 0) }) { Text(stringResource(R.string.player_reset_original)) }
         }
     }
 }
@@ -312,7 +321,7 @@ private fun ControlCard(
                     Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                RoundStepButton(Icons.Outlined.Remove, "Diminuisci $title", onMinus)
+                RoundStepButton(Icons.Outlined.Remove, stringResource(R.string.player_decrease, title), onMinus)
                 Text(
                     value,
                     style = MaterialTheme.typography.headlineMedium,
@@ -320,7 +329,7 @@ private fun ControlCard(
                     modifier = Modifier.width(96.dp),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
-                RoundStepButton(Icons.Outlined.Add, "Aumenta $title", onPlus)
+                RoundStepButton(Icons.Outlined.Add, stringResource(R.string.player_increase, title), onPlus)
             }
             Spacer(Modifier.height(4.dp))
             content()
