@@ -60,7 +60,7 @@
         </service>
 
         <service
-            android:name=".audio.metronome.MetronomeService" tools:ignore="MissingClass"
+            android:name=".audio.metronome.MetronomeService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
     </application>
