@@ -540,7 +540,7 @@ private fun EmptyState(inFolder: Boolean, searching: Boolean, onAdd: () -> Unit)
                 if (inFolder) {
                     "Aggiungi brani da qui, oppure usa il menu ⋮ di un brano → Cartelle."
                 } else {
-                    "Aggiungi le registrazioni su cui ti eserciti: mp3, m4a, wav, flac, ogg e quasi ogni altro formato. " +
+                    "Aggiungi le registrazioni su cui ti eserciti: mp3, m4a, wav, flac, ogg, opus e l'audio dei video. " +
                         "Puoi anche aprire un file da WhatsApp o dal file manager con \"Apri con Diapason\"."
                 },
                 style = MaterialTheme.typography.bodyMedium,

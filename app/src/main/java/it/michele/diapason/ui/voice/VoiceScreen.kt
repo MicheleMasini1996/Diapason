@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
@@ -175,7 +176,8 @@ private fun PitchGraph(
     val labelStyleC = TextStyle(fontSize = 11.sp, color = Palette.Text, fontWeight = FontWeight.Bold)
 
     Canvas(
-        modifier.pointerInput(Unit) {
+        // Lanes just outside the visible range are drawn too (for smooth scrolling): clip them.
+        modifier.clipToBounds().pointerInput(Unit) {
             detectTapGestures { pos ->
                 val center = camera.center.takeIf { !it.isNaN() } ?: return@detectTapGestures
                 val laneH = size.height / SPAN

@@ -146,7 +146,15 @@ class PlayerEngine private constructor(context: Context) {
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                _state.update { it.copy(error = "Impossibile riprodurre questo file (${error.errorCodeName}).") }
+                val message = when (error.errorCode) {
+                    PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+                    PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+                    -> "Questo formato non è ancora supportato (per esempio WMA, AIFF o APE). " +
+                        "Convertilo in mp3, m4a o flac e importalo di nuovo."
+                    PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> "Il file del brano non si trova più."
+                    else -> "Impossibile riprodurre questo file (${error.errorCodeName})."
+                }
+                _state.update { it.copy(error = message) }
             }
         })
 
