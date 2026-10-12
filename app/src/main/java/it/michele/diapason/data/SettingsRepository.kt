@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import it.michele.diapason.audio.pitch.NoteFormat
+import it.michele.diapason.audio.recorder.RecordingFormat
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -33,6 +34,8 @@ data class AppSettings(
     val preserveFormants: Boolean = false,
     /** Keep the screen on while the tuner, voice and metronome screens are visible. */
     val keepScreenOn: Boolean = true,
+    /** File format of new recordings. */
+    val recordingFormat: RecordingFormat = RecordingFormat.FLAC,
 )
 
 class SettingsRepository private constructor(private val context: Context) {
@@ -53,6 +56,7 @@ class SettingsRepository private constructor(private val context: Context) {
             p[HQ_STRETCH] = new.highQualityStretch
             p[FORMANTS] = new.preserveFormants
             p[SCREEN_ON] = new.keepScreenOn
+            p[REC_FORMAT] = new.recordingFormat.name
         }
     }
 
@@ -71,6 +75,7 @@ class SettingsRepository private constructor(private val context: Context) {
             highQualityStretch = p[HQ_STRETCH] ?: d.highQualityStretch,
             preserveFormants = p[FORMANTS] ?: d.preserveFormants,
             keepScreenOn = p[SCREEN_ON] ?: d.keepScreenOn,
+            recordingFormat = enumOr(p[REC_FORMAT], d.recordingFormat),
         )
     }
 
@@ -85,6 +90,7 @@ class SettingsRepository private constructor(private val context: Context) {
         private val HQ_STRETCH = booleanPreferencesKey("hq_stretch")
         private val FORMANTS = booleanPreferencesKey("preserve_formants")
         private val SCREEN_ON = booleanPreferencesKey("keep_screen_on")
+        private val REC_FORMAT = stringPreferencesKey("recording_format")
 
         private inline fun <reified E : Enum<E>> enumOr(value: String?, default: E): E =
             value?.let { v -> enumValues<E>().firstOrNull { it.name == v } } ?: default

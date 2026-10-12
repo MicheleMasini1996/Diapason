@@ -8,6 +8,8 @@ import kotlin.math.pow
 data class Library(
     val songs: List<Song> = emptyList(),
     val folders: List<Folder> = emptyList(),
+    /** Free recordings made in the "Registra" screen. */
+    val recordings: List<Recording> = emptyList(),
 ) {
     fun song(id: String?): Song? = songs.firstOrNull { it.id == id }
 }
@@ -72,6 +74,19 @@ data class Take(
         const val DEFAULT_SYNC_OFFSET_MS = 150L
     }
 }
+
+/** A recording made with the recorder screen. */
+@Serializable
+data class Recording(
+    val id: String,
+    val name: String,
+    val fileName: String,
+    val createdAt: Long,
+    val durationMs: Long = 0,
+    val sampleRate: Int = 0,
+    val channels: Int = 0,
+    val sizeBytes: Long = 0,
+)
 
 /** A folder of songs. Its order is kept, so it also works as a setlist (scaletta). */
 @Serializable

@@ -26,7 +26,8 @@ import java.util.UUID
  * Layout inside the app's private storage:
  *   library/library.json   the index (songs, folders, loops, takes)
  *   library/audio/         imported songs
- *   library/takes/         the user's recordings
+ *   library/takes/         the user's recordings over songs
+ *   library/recordings/    free recordings from the recorder screen
  *   library/waveforms/     cached waveform pictures of songs
  */
 class LibraryRepository private constructor(context: Context) {
@@ -36,6 +37,7 @@ class LibraryRepository private constructor(context: Context) {
     val audioDir = File(root, "audio")
     val takesDir = File(root, "takes")
     val waveformDir = File(root, "waveforms")
+    val recordingsDir = File(root, "recordings")
     private val indexFile = File(root, "library.json")
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
@@ -49,7 +51,7 @@ class LibraryRepository private constructor(context: Context) {
     val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
 
     init {
-        listOf(audioDir, takesDir, waveformDir).forEach { it.mkdirs() }
+        listOf(audioDir, takesDir, waveformDir, recordingsDir).forEach { it.mkdirs() }
         scope.launch {
             mutex.withLock {
                 _library.value = readIndex()
@@ -60,6 +62,7 @@ class LibraryRepository private constructor(context: Context) {
 
     fun songFile(song: Song) = File(audioDir, song.fileName)
     fun takeFile(take: Take) = File(takesDir, take.fileName)
+    fun recordingFile(recording: Recording) = File(recordingsDir, recording.fileName)
 
     /** Applies [transform] to the library and saves it. All changes go through here. */
     suspend fun edit(transform: (Library) -> Library) {
@@ -140,6 +143,38 @@ class LibraryRepository private constructor(context: Context) {
         val take = _library.value.song(songId)?.takes?.firstOrNull { it.id == takeId } ?: return
         updateSong(songId) { s -> s.copy(takes = s.takes.filterNot { it.id == takeId }) }
         withContext(Dispatchers.IO) { takeFile(take).delete() }
+    }
+
+    // --- free recordings ---
+
+    suspend fun addRecording(recording: Recording) = edit { it.copy(recordings = it.recordings + recording) }
+
+    suspend fun renameRecording(id: String, name: String) = edit { lib ->
+        lib.copy(recordings = lib.recordings.map { if (it.id == id) it.copy(name = name.trim()) else it })
+    }
+
+    suspend fun deleteRecording(id: String) {
+        val recording = _library.value.recordings.firstOrNull { it.id == id } ?: return
+        edit { lib -> lib.copy(recordings = lib.recordings.filterNot { it.id == id }) }
+        withContext(Dispatchers.IO) { recordingFile(recording).delete() }
+    }
+
+    /** Copies a recording into the library as a song, to practise on it (speed, loops…). */
+    suspend fun recordingToSong(recording: Recording): Song = withContext(Dispatchers.IO) {
+        val id = UUID.randomUUID().toString()
+        val ext = recording.fileName.substringAfterLast('.', "flac")
+        val target = File(audioDir, "$id.$ext")
+        recordingFile(recording).copyTo(target, overwrite = true)
+        val song = Song(
+            id = id,
+            title = recording.name,
+            fileName = target.name,
+            originalName = recording.fileName,
+            durationMs = recording.durationMs,
+            addedAt = System.currentTimeMillis(),
+        )
+        edit { it.copy(songs = it.songs + song) }
+        song
     }
 
     // --- folders ---

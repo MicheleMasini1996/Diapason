@@ -1,17 +1,15 @@
 package it.michele.diapason.audio.recorder
 
 import android.content.Context
-import android.media.MediaRecorder
 import android.net.Uri
-import android.os.Build
 import android.os.SystemClock
-import android.util.Log
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import it.michele.diapason.audio.player.PlayerEngine
+import it.michele.diapason.data.SettingsRepository
 import it.michele.diapason.library.LibraryRepository
 import it.michele.diapason.library.Song
 import it.michele.diapason.library.Take
@@ -27,6 +25,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import kotlin.math.max
 
 data class TakeState(
     val recordingSongId: String? = null,
@@ -53,8 +52,8 @@ class TakeController private constructor(context: Context) {
     private val _state = MutableStateFlow(TakeState())
     val state: StateFlow<TakeState> = _state.asStateFlow()
 
-    private var recorder: MediaRecorder? = null
-    private var recordingFile: File? = null
+    private val recorder = RecorderEngine.get(appContext)
+    private var recordingFormat = RecordingFormat.FLAC
     private var basePositionMs = 0L
     private var baseStartDelayMs = 0L
     private var loopWasEnabled = false
@@ -76,14 +75,14 @@ class TakeController private constructor(context: Context) {
 
     private var startJob: Job? = null
 
+    init {
+        scope.launch { SettingsRepository.get(appContext).settings.collect { recordingFormat = it.recordingFormat } }
+    }
+
     val takePositionMs: Long get() = takePlayer.currentPosition
 
     /** Current microphone level, 0..1, for the meter. */
-    fun level(): Float = try {
-        (recorder?.maxAmplitude ?: 0) / 32767f
-    } catch (e: IllegalStateException) {
-        0f
-    }
+    fun level(): Float = max(recorder.meter.peakLeft, recorder.meter.peakRight)
 
     /**
      * Starts recording. With [withBase] the song plays from its current position (or from the
@@ -92,27 +91,11 @@ class TakeController private constructor(context: Context) {
     fun startRecording(song: Song, withBase: Boolean): Boolean {
         if (_state.value.isRecording) return false
         stopPlayback()
-        val file = File(library.takesDir, "${LibraryRepository.newId()}.m4a")
-        val rec = createRecorder()
-        try {
-            rec.setAudioSource(MediaRecorder.AudioSource.MIC)
-            rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-            rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-            rec.setAudioSamplingRate(48_000)
-            rec.setAudioEncodingBitRate(160_000)
-            rec.setAudioChannels(1)
-            rec.setOutputFile(file.absolutePath)
-            rec.prepare()
-            rec.start()
-        } catch (e: Exception) {
-            Log.e(TAG, "Cannot start recording", e)
-            rec.release()
-            file.delete()
-            return false
-        }
+        val format = recordingFormat
+        val file = File(library.takesDir, "${LibraryRepository.newId()}.${format.extension}")
+        val songId = song.id
+        if (!recorder.startRecording(file, format) { onTakeFinished(songId, it) }) return false
         val startedAt = SystemClock.elapsedRealtime()
-        recorder = rec
-        recordingFile = file
 
         if (withBase) {
             engine.open(song)
@@ -133,31 +116,21 @@ class TakeController private constructor(context: Context) {
         return true
     }
 
-    /** Stops recording and adds the take to the song. */
+    /** Stops recording; the take is added to the song by [onTakeFinished]. */
     fun stopRecording() {
+        if (_state.value.isRecording) recorder.stopRecording()
+    }
+
+    /** Runs however the recording was stopped (this screen or the notification). */
+    private fun onTakeFinished(songId: String, result: RecordingResult) {
         val s = _state.value
-        val songId = s.recordingSongId ?: return
-        val rec = recorder ?: return
-        val file = recordingFile ?: return
-        val durationMs = SystemClock.elapsedRealtime() - s.recordingStartedAt
-        val ok = try {
-            rec.stop()
-            true
-        } catch (e: RuntimeException) {
-            // stop() throws when nothing was recorded (e.g. a very short tap).
-            false
-        } finally {
-            rec.release()
-            recorder = null
-            recordingFile = null
-        }
         if (s.recordingWithBase) {
             engine.pause()
             if (loopWasEnabled) engine.setLoopEnabled(true)
         }
         _state.value = TakeState()
-        if (!ok || durationMs < 500) {
-            file.delete()
+        if (result.durationMs < 500) {
+            result.file.delete()
             return
         }
         val player = engine.state.value
@@ -166,9 +139,9 @@ class TakeController private constructor(context: Context) {
                 val take = Take(
                     id = LibraryRepository.newId(),
                     name = "Registrazione ${song.takes.size + 1}",
-                    fileName = file.name,
+                    fileName = result.file.name,
                     createdAt = System.currentTimeMillis(),
-                    durationMs = durationMs,
+                    durationMs = result.durationMs,
                     withBase = s.recordingWithBase,
                     songPositionMs = basePositionMs,
                     speed = player.speed,
@@ -230,13 +203,7 @@ class TakeController private constructor(context: Context) {
         }
     }
 
-    @Suppress("DEPRECATION")
-    private fun createRecorder(): MediaRecorder =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(appContext) else MediaRecorder()
-
     companion object {
-        private const val TAG = "TakeController"
-
         @Volatile private var instance: TakeController? = null
 
         fun get(context: Context): TakeController =

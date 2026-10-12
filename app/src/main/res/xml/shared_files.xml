@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Shared files are copied here first, with a readable name. -->
+    <cache-path name="shared" path="shared/" />
+</paths>

@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import it.michele.diapason.audio.pitch.Accidentals
 import it.michele.diapason.audio.pitch.NoteNaming
 import it.michele.diapason.audio.pitch.OctaveNumbering
+import it.michele.diapason.audio.recorder.RecordingFormat
 import it.michele.diapason.data.AppSettings
 import it.michele.diapason.data.SettingsRepository
 import it.michele.diapason.ui.components.rememberAppSettings
@@ -136,6 +137,18 @@ fun SettingsScreen(onBack: () -> Unit) {
                     description = "Quando cambi tonalità, la voce non suona \"da cartone animato\".",
                     checked = settings.preserveFormants,
                 ) { v -> update { it.copy(preserveFormants = v) } }
+            }
+
+            Section("Registratore") {
+                Choice(
+                    "Formato delle nuove registrazioni",
+                    listOf(RecordingFormat.FLAC to "FLAC (senza perdita)", RecordingFormat.M4A to "M4A (leggero)"),
+                    settings.recordingFormat,
+                ) { v -> update { it.copy(recordingFormat = v) } }
+                Hint(
+                    "FLAC conserva ogni dettaglio (circa 10 MB al minuto) e resta leggibile anche se il telefono si spegne " +
+                        "durante la registrazione. M4A occupa circa 2 MB al minuto.",
+                )
             }
 
             Section("Schermo") {

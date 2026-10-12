@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -53,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -74,11 +76,13 @@ import it.michele.diapason.ui.components.TextInputDialog
 import it.michele.diapason.ui.components.formatTime
 import it.michele.diapason.ui.components.formatTimePrecise
 import it.michele.diapason.ui.components.hasMicPermission
+import it.michele.diapason.ui.components.shareAudioFile
 import it.michele.diapason.ui.theme.Palette
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.snapshotFlow
 import kotlin.math.roundToInt
 
@@ -380,6 +384,7 @@ private fun TakesTab(
     onDelete: (Take) -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var withBase by rememberSaveable { mutableStateOf(true) }
     var micDenied by remember { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -448,6 +453,7 @@ private fun TakesTab(
                 onStop = vm.takes::stopPlayback,
                 onSync = { delta -> vm.adjustTakeSync(song, take.id, delta) },
                 onRename = { onRename(take) },
+                onShare = { scope.launch { context.shareAudioFile(vm.repository.takeFile(take), "${song.title} - ${take.name}") } },
                 onDelete = { onDelete(take) },
             )
         }
@@ -523,6 +529,7 @@ private fun TakeRow(
     onStop: () -> Unit,
     onSync: (Long) -> Unit,
     onRename: () -> Unit,
+    onShare: () -> Unit,
     onDelete: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -552,6 +559,11 @@ private fun TakeRow(
                             leadingIcon = { Icon(Icons.Outlined.Edit, null) },
                             text = { Text("Rinomina") },
                             onClick = { menu = false; onRename() },
+                        )
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Outlined.Share, null) },
+                            text = { Text("Condividi") },
+                            onClick = { menu = false; onShare() },
                         )
                         DropdownMenuItem(
                             leadingIcon = { Icon(Icons.Outlined.Delete, null) },
