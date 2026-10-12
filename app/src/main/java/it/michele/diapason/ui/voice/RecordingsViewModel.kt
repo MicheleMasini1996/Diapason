@@ -13,8 +13,10 @@ import it.michele.diapason.audio.recorder.InputDevice
 import it.michele.diapason.audio.recorder.RecorderEngine
 import it.michele.diapason.audio.recorder.RecorderState
 import it.michele.diapason.audio.recorder.StudioRecorder
+import it.michele.diapason.library.Library
 import it.michele.diapason.library.LibraryRepository
 import it.michele.diapason.library.Recording
+import it.michele.diapason.library.SongDocument
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -153,6 +155,16 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
     private fun stopPlayback() {
         player.stop()
         _playingId.value = null
+    }
+
+    // --- lyrics and chords of the song with the same title ---
+
+    val library: StateFlow<Library> = repository.library
+
+    fun documentFile(document: SongDocument): File = repository.documentFile(document)
+
+    fun setScrollSpeed(document: SongDocument, speed: Float) {
+        viewModelScope.launch { repository.updateDocument(document.id) { it.copy(scrollSpeed = speed) } }
     }
 
     fun rename(recording: Recording, name: String) {

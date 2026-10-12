@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Forward5
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.MoreVert
@@ -42,6 +43,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -57,6 +59,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.michele.diapason.R
 import it.michele.diapason.audio.pitch.NoteMath
 import it.michele.diapason.library.Recording
+import it.michele.diapason.library.SongDocument
 import it.michele.diapason.ui.components.ConfirmDialog
 import it.michele.diapason.ui.components.NoteLanesGraph
 import it.michele.diapason.ui.components.TextInputDialog
@@ -64,13 +67,15 @@ import it.michele.diapason.ui.components.TrackCurve
 import it.michele.diapason.ui.components.formatTime
 import it.michele.diapason.ui.components.rememberAppSettings
 import it.michele.diapason.ui.components.shareAudioFile
+import it.michele.diapason.ui.library.DocumentViewer
+import it.michele.diapason.ui.library.MiniTransport
 import it.michele.diapason.ui.theme.Palette
 import it.michele.diapason.ui.tuner.formatCents
 import it.michele.diapason.ui.tuner.intonationOf
-import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 private sealed interface RecordingDialog {
     data class Rename(val recording: Recording) : RecordingDialog
@@ -94,6 +99,22 @@ private fun PageHeader(title: String, onBack: () -> Unit, actions: @Composable (
             modifier = Modifier.weight(1f),
         )
         actions()
+    }
+}
+
+/** Opens the lyrics and chords; with several documents, asks which one. */
+@Composable
+private fun LyricsButton(documents: List<SongDocument>, onOpen: (SongDocument) -> Unit) {
+    var choosing by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { if (documents.size == 1) onOpen(documents.first()) else choosing = true }) {
+            Icon(Icons.Outlined.Description, contentDescription = stringResource(R.string.docs_open_lyrics))
+        }
+        DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
+            documents.forEach { document ->
+                DropdownMenuItem(text = { Text(document.name) }, onClick = { choosing = false; onOpen(document) })
+            }
+        }
     }
 }
 
@@ -223,8 +244,32 @@ fun RecordingPlayerPage(vm: RecordingsViewModel, recordingId: String) {
     }
     val position = { frameState.longValue; vm.playPositionMs / 1000.0 }
 
+    // Lyrics and chords of the library song with the same title, readable while listening.
+    val library by vm.library.collectAsStateWithLifecycle()
+    val documents = remember(library, recording.name) { library.documentsFor(recording.name) }
+    var openDocumentId by rememberSaveable(recordingId) { mutableStateOf<String?>(null) }
+    documents.firstOrNull { it.id == openDocumentId }?.let { document ->
+        DocumentViewer(
+            document = document,
+            file = vm.documentFile(document),
+            onBack = { openDocumentId = null },
+            onScrollSpeed = { vm.setScrollSpeed(document, it) },
+            transport = {
+                MiniTransport(
+                    isPlaying = isPlaying,
+                    positionMs = { vm.playPositionMs },
+                    durationMs = recording.durationMs,
+                    onTogglePlay = vm::togglePlay,
+                    onBack5 = { vm.seekBy(-5_000) },
+                )
+            },
+        )
+        return
+    }
+
     Column(Modifier.fillMaxSize()) {
         PageHeader(recording.name, onBack = vm::showList) {
+            if (documents.isNotEmpty()) LyricsButton(documents) { openDocumentId = it.id }
             RecordingMenu(vm, recording) { dialog = it }
         }
         Text(

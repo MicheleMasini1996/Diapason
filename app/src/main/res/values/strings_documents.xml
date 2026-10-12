@@ -14,7 +14,7 @@
     <string name="docs_rename">Rename</string>
     <string name="docs_remove">Remove</string>
     <string name="docs_import_failed">This file is not a PDF or a picture.</string>
-    <string name="docs_back">Back to the song</string>
+    <string name="docs_back">Back</string>
     <string name="docs_invert">Invert colours</string>
     <string name="docs_auto_scroll">Auto-scroll</string>
     <string name="docs_speed">Scroll speed</string>
@@ -26,4 +26,8 @@
     <string name="docs_attach_title">Attach \"%1$s\" to which song?</string>
     <string name="docs_attach_none">Your library is empty: add the song first, then open the PDF again.</string>
     <string name="docs_attached">Attached to \"%1$s\".</string>
+    <string name="docs_from_song">%1$s · from \"%2$s\"</string>
+    <string name="docs_delete_shared">It also disappears from the other versions of this song (same title).</string>
+    <string name="docs_shared_hint">Versions of a song with the same title (e.g. \"Song - Instrumental\") share their PDFs and photos.</string>
+    <string name="docs_open_lyrics">Lyrics and chords</string>
 </resources>

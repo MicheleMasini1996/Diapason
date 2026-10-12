@@ -14,7 +14,7 @@
     <string name="docs_rename">Rinomina</string>
     <string name="docs_remove">Togli</string>
     <string name="docs_import_failed">Questo file non è un PDF né una foto.</string>
-    <string name="docs_back">Torna al brano</string>
+    <string name="docs_back">Indietro</string>
     <string name="docs_invert">Inverti i colori</string>
     <string name="docs_auto_scroll">Scorrimento automatico</string>
     <string name="docs_speed">Velocità di scorrimento</string>
@@ -26,4 +26,8 @@
     <string name="docs_attach_title">A quale brano collego \"%1$s\"?</string>
     <string name="docs_attach_none">La libreria è vuota: aggiungi prima il brano, poi riapri il PDF.</string>
     <string name="docs_attached">Collegato a \"%1$s\".</string>
+    <string name="docs_from_song">%1$s · da \"%2$s\"</string>
+    <string name="docs_delete_shared">Sparisce anche dalle altre versioni di questo brano (stesso titolo).</string>
+    <string name="docs_shared_hint">Le versioni di un brano con lo stesso titolo (es. \"Brano - Instrumental\") condividono PDF e foto.</string>
+    <string name="docs_open_lyrics">Testo e accordi</string>
 </resources>

@@ -12,6 +12,25 @@ data class Library(
     val recordings: List<Recording> = emptyList(),
 ) {
     fun song(id: String?): Song? = songs.firstOrNull { it.id == id }
+
+    /** Songs that are versions of [title] (same [titleKey]), e.g. the original and the instrumental. */
+    fun songsTitled(title: String): List<Song> {
+        val key = titleKey(title)
+        return if (key.isEmpty()) emptyList() else songs.filter { titleKey(it.title) == key }
+    }
+
+    /**
+     * Lyrics and chords for [title]: the documents of every song with the same title, so a PDF
+     * added to one version shows on all of them (and on recordings of that song).
+     */
+    fun documentsFor(title: String): List<SongDocument> =
+        songsTitled(title).flatMap { it.documents }.distinctBy { it.id }.sortedBy { it.addedAt }
+
+    fun documentsFor(song: Song): List<SongDocument> =
+        (song.documents + documentsFor(song.title)).distinctBy { it.id }.sortedBy { it.addedAt }
+
+    /** The song a document was added to. */
+    fun ownerOf(documentId: String): Song? = songs.firstOrNull { s -> s.documents.any { it.id == documentId } }
 }
 
 /** A practice track. Its audio file is a private copy inside the app. */

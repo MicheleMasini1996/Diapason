@@ -37,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.michele.diapason.R
 import it.michele.diapason.library.Song
 import it.michele.diapason.library.SongDocument
@@ -45,7 +46,8 @@ import it.michele.diapason.ui.components.TextInputDialog
 
 /** Lyrics, chords and scores of a song: PDFs and photos, opened in the full-screen reader. */
 @Composable
-internal fun DocumentsTab(vm: LibraryViewModel, song: Song) {
+internal fun DocumentsTab(vm: LibraryViewModel, song: Song, documents: List<SongDocument>) {
+    val library by vm.library.collectAsStateWithLifecycle()
     var renaming by remember { mutableStateOf<SongDocument?>(null) }
     var removing by remember { mutableStateOf<SongDocument?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -53,7 +55,7 @@ internal fun DocumentsTab(vm: LibraryViewModel, song: Song) {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (song.documents.isEmpty()) {
+        if (documents.isEmpty()) {
             Text(
                 stringResource(R.string.docs_empty),
                 style = MaterialTheme.typography.bodyMedium,
@@ -61,9 +63,11 @@ internal fun DocumentsTab(vm: LibraryViewModel, song: Song) {
                 modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp),
             )
         }
-        song.documents.forEach { document ->
+        documents.forEach { document ->
             DocumentRow(
                 document = document,
+                // Added to another version of the song: say which one.
+                from = library.ownerOf(document.id)?.takeIf { it.id != song.id }?.title,
                 onOpen = { vm.openDocument(document) },
                 onRename = { renaming = document },
                 onRemove = { removing = document },
@@ -74,6 +78,12 @@ internal fun DocumentsTab(vm: LibraryViewModel, song: Song) {
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.docs_add))
         }
+        Text(
+            stringResource(R.string.docs_shared_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 8.dp),
+        )
     }
 
     renaming?.let { document ->
@@ -83,7 +93,7 @@ internal fun DocumentsTab(vm: LibraryViewModel, song: Song) {
             initial = document.name,
             onDismiss = { renaming = null },
             onConfirm = { name, _ ->
-                vm.renameDocument(song, document, name)
+                vm.renameDocument(document, name)
                 renaming = null
             },
         )
@@ -91,11 +101,12 @@ internal fun DocumentsTab(vm: LibraryViewModel, song: Song) {
     removing?.let { document ->
         ConfirmDialog(
             title = stringResource(R.string.docs_delete_title),
-            message = stringResource(R.string.docs_delete_message, document.name),
+            message = stringResource(R.string.docs_delete_message, document.name) +
+                if (library.songsTitled(song.title).size > 1) "\n\n" + stringResource(R.string.docs_delete_shared) else "",
             confirmText = stringResource(R.string.docs_remove),
             onDismiss = { removing = null },
             onConfirm = {
-                vm.deleteDocument(song, document)
+                vm.deleteDocument(document)
                 removing = null
             },
         )
@@ -103,7 +114,7 @@ internal fun DocumentsTab(vm: LibraryViewModel, song: Song) {
 }
 
 @Composable
-private fun DocumentRow(document: SongDocument, onOpen: () -> Unit, onRename: () -> Unit, onRemove: () -> Unit) {
+private fun DocumentRow(document: SongDocument, from: String?, onOpen: () -> Unit, onRename: () -> Unit, onRemove: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -121,9 +132,12 @@ private fun DocumentRow(document: SongDocument, onOpen: () -> Unit, onRename: ()
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
                 Text(document.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val kind = stringResource(if (document.isPdf) R.string.docs_kind_pdf else R.string.docs_kind_photo)
                 Text(
-                    stringResource(if (document.isPdf) R.string.docs_kind_pdf else R.string.docs_kind_photo),
+                    if (from == null) kind else stringResource(R.string.docs_from_song, kind, from),
                     style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

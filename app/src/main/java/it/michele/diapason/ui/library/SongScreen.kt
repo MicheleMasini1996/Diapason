@@ -117,6 +117,9 @@ private sealed interface SongDialog {
 fun SongScreen(vm: LibraryViewModel, song: Song, onBack: () -> Unit) {
     val player by vm.engine.state.collectAsStateWithLifecycle()
     val takeState by vm.takes.state.collectAsStateWithLifecycle()
+    val library by vm.library.collectAsStateWithLifecycle()
+    // Also the lyrics and chords added to other versions of the song (same title).
+    val documents = remember(library, song) { library.documentsFor(song) }
     var dialog by remember { mutableStateOf<SongDialog?>(null) }
     var tab by rememberSaveable { mutableStateOf(0) }
 
@@ -195,7 +198,7 @@ fun SongScreen(vm: LibraryViewModel, song: Song, onBack: () -> Unit) {
             PrimaryTabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background) {
                 Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.song_tab_loops, song.loops.size)) })
                 Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.song_tab_takes, song.takes.size)) })
-                Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text(stringResource(R.string.docs_tab, song.documents.size)) })
+                Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text(stringResource(R.string.docs_tab, documents.size)) })
                 Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text(stringResource(R.string.song_tab_notes)) })
             }
             Spacer(Modifier.height(8.dp))
@@ -214,7 +217,7 @@ fun SongScreen(vm: LibraryViewModel, song: Song, onBack: () -> Unit) {
                     onRename = { dialog = SongDialog.RenameTake(it) },
                     onDelete = { dialog = SongDialog.DeleteTake(it) },
                 )
-                2 -> DocumentsTab(vm, song)
+                2 -> DocumentsTab(vm, song, documents)
                 3 -> NotesTab(song = song, onSave = { vm.saveNotes(song, it) })
             }
             Spacer(Modifier.height(32.dp))

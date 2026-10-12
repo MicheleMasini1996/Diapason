@@ -129,15 +129,15 @@ fun LibraryScreen(onOpenSettings: () -> Unit) {
     val openSong = library.song(openSongId)
     val openFolder = library.folders.firstOrNull { it.id == folderId }
     val openDocumentId by vm.openDocumentId.collectAsStateWithLifecycle()
-    val openDocument = openSong?.documents?.firstOrNull { it.id == openDocumentId }
+    val openDocument = openSong?.let { library.documentsFor(it) }?.firstOrNull { it.id == openDocumentId }
     Box(Modifier.fillMaxSize()) {
         when {
             openSong != null && openDocument != null -> DocumentViewer(
                 document = openDocument,
                 file = vm.repository.documentFile(openDocument),
-                engine = vm.engine,
                 onBack = { vm.openDocument(null) },
-                onScrollSpeed = { vm.setScrollSpeed(openSong, openDocument, it) },
+                onScrollSpeed = { vm.setScrollSpeed(openDocument, it) },
+                transport = { SongMiniTransport(vm.engine) },
             )
             openSong != null -> {
                 BackHandler { vm.closeSong() }

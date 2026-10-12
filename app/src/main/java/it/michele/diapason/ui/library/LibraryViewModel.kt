@@ -215,16 +215,16 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
         }
     }
 
-    fun renameDocument(song: Song, document: SongDocument, name: String) {
-        viewModelScope.launch { repository.updateDocument(song.id, document.id) { it.copy(name = name) } }
+    fun renameDocument(document: SongDocument, name: String) {
+        viewModelScope.launch { repository.updateDocument(document.id) { it.copy(name = name) } }
     }
 
-    fun setScrollSpeed(song: Song, document: SongDocument, speed: Float) {
-        viewModelScope.launch { repository.updateDocument(song.id, document.id) { it.copy(scrollSpeed = speed) } }
+    fun setScrollSpeed(document: SongDocument, speed: Float) {
+        viewModelScope.launch { repository.updateDocument(document.id) { it.copy(scrollSpeed = speed) } }
     }
 
-    fun deleteDocument(song: Song, document: SongDocument) {
-        viewModelScope.launch { repository.deleteDocument(song.id, document.id) }
+    fun deleteDocument(document: SongDocument) {
+        viewModelScope.launch { repository.deleteDocument(document.id) }
     }
 
     private var importJob: Job? = null

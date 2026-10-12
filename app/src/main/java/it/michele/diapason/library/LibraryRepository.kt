@@ -131,9 +131,13 @@ class LibraryRepository private constructor(context: Context) {
 
     suspend fun deleteSong(id: String) {
         val song = _library.value.song(id) ?: return
+        // Another version of the song (same title) keeps the lyrics and chords.
+        val heir = _library.value.songsTitled(song.title).firstOrNull { it.id != id }
         edit { lib ->
             lib.copy(
-                songs = lib.songs.filterNot { it.id == id },
+                songs = lib.songs.filterNot { it.id == id }.map {
+                    if (it.id == heir?.id) it.copy(documents = it.documents + song.documents) else it
+                },
                 folders = lib.folders.map { f -> f.copy(songIds = f.songIds - id) },
             )
         }
@@ -141,7 +145,7 @@ class LibraryRepository private constructor(context: Context) {
             songFile(song).delete()
             song.stemsFileName?.let { File(audioDir, it).delete() }
             File(waveformDir, "${song.id}.bin").delete()
-            song.documents.forEach { documentFile(it).delete() }
+            if (heir == null) song.documents.forEach { documentFile(it).delete() }
             song.takes.forEach {
                 takeFile(it).delete()
                 PitchTrack.fileFor(takeFile(it)).delete()
@@ -197,12 +201,18 @@ class LibraryRepository private constructor(context: Context) {
         document
     }
 
-    suspend fun updateDocument(songId: String, documentId: String, transform: (SongDocument) -> SongDocument) =
-        updateSong(songId) { s -> s.copy(documents = s.documents.map { if (it.id == documentId) transform(it) else it }) }
+    // A document is stored on the song it was added to; songs with the same title only show it.
+    // So changes go to that song, whichever version of the song the user is looking at.
 
-    suspend fun deleteDocument(songId: String, documentId: String) {
-        val document = _library.value.song(songId)?.documents?.firstOrNull { it.id == documentId } ?: return
-        updateSong(songId) { s -> s.copy(documents = s.documents.filterNot { it.id == documentId }) }
+    suspend fun updateDocument(documentId: String, transform: (SongDocument) -> SongDocument) {
+        val owner = _library.value.ownerOf(documentId) ?: return
+        updateSong(owner.id) { s -> s.copy(documents = s.documents.map { if (it.id == documentId) transform(it) else it }) }
+    }
+
+    suspend fun deleteDocument(documentId: String) {
+        val owner = _library.value.ownerOf(documentId) ?: return
+        val document = owner.documents.first { it.id == documentId }
+        updateSong(owner.id) { s -> s.copy(documents = s.documents.filterNot { it.id == documentId }) }
         withContext(Dispatchers.IO) { documentFile(document).delete() }
     }
 

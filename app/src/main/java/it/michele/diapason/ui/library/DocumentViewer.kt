@@ -134,15 +134,15 @@ private val INVERT = ColorFilter.colorMatrix(
 
 /**
  * Full-screen reader for lyrics and chords: pinch to zoom, optional auto-scroll, and a small
- * player bar so the song can play (slowed down, in a loop…) while reading.
+ * player bar ([transport]) so the song or recording can play while reading.
  */
 @Composable
 fun DocumentViewer(
     document: SongDocument,
     file: File,
-    engine: PlayerEngine,
     onBack: () -> Unit,
     onScrollSpeed: (Float) -> Unit,
+    transport: @Composable () -> Unit,
 ) {
     BackHandler(onBack = onBack)
     KeepScreenOn(true)
@@ -235,7 +235,7 @@ fun DocumentViewer(
                 }
             }
         }
-        MiniTransport(engine)
+        transport()
     }
 }
 
@@ -272,36 +272,54 @@ private fun Picture(file: File, widthPx: Int, filter: ColorFilter?) {
     }
 }
 
-/** Play/pause, back 5 s and the time, so the song can be controlled without leaving the page. */
+/** The library player (slowed down, in a loop…) under the document. */
 @Composable
-private fun MiniTransport(engine: PlayerEngine) {
+fun SongMiniTransport(engine: PlayerEngine) {
     val state by engine.state.collectAsStateWithLifecycle()
     if (state.songId == null) return
+    MiniTransport(
+        isPlaying = state.isPlaying,
+        positionMs = { engine.positionMs },
+        durationMs = state.durationMs,
+        onTogglePlay = engine::togglePlay,
+        onBack5 = { engine.seekBy(-5_000) },
+        extra = "${(state.speed * 100).roundToInt()}%",
+    )
+}
+
+/** Play/pause, back 5 s and the time, so the audio can be controlled without leaving the page. */
+@Composable
+fun MiniTransport(
+    isPlaying: Boolean,
+    positionMs: () -> Long,
+    durationMs: Long,
+    onTogglePlay: () -> Unit,
+    onBack5: () -> Unit,
+    extra: String? = null,
+) {
     val frame = remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) { while (true) withFrameNanos { frame.longValue = it } }
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-            IconButton(onClick = { engine.seekBy(-5_000) }) { Icon(Icons.Outlined.Replay5, contentDescription = stringResource(R.string.docs_back5)) }
+            IconButton(onClick = onBack5) { Icon(Icons.Outlined.Replay5, contentDescription = stringResource(R.string.docs_back5)) }
             FilledIconButton(
-                onClick = engine::togglePlay,
+                onClick = onTogglePlay,
                 modifier = Modifier.size(48.dp),
                 colors = IconButtonDefaults.filledIconButtonColors(),
             ) {
                 Icon(
-                    if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = stringResource(if (state.isPlaying) R.string.docs_pause else R.string.docs_play),
+                    if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = stringResource(if (isPlaying) R.string.docs_pause else R.string.docs_play),
                 )
             }
             Text(
-                run { frame.longValue; "${formatTime(engine.positionMs)} / ${formatTime(state.durationMs)}" },
+                run { frame.longValue; "${formatTime(positionMs())} / ${formatTime(durationMs)}" },
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(start = 12.dp).weight(1f),
             )
-            Text(
-                "${(state.speed * 100).roundToInt()}%",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (extra != null) {
+                Text(extra, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }

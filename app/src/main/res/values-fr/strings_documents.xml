@@ -14,7 +14,7 @@
     <string name="docs_rename">Renommer</string>
     <string name="docs_remove">Retirer</string>
     <string name="docs_import_failed">Ce fichier n\'est ni un PDF ni une image.</string>
-    <string name="docs_back">Retour au morceau</string>
+    <string name="docs_back">Retour</string>
     <string name="docs_invert">Inverser les couleurs</string>
     <string name="docs_auto_scroll">Défilement automatique</string>
     <string name="docs_speed">Vitesse de défilement</string>
@@ -26,4 +26,8 @@
     <string name="docs_attach_title">À quel morceau associer « %1$s » ?</string>
     <string name="docs_attach_none">Votre bibliothèque est vide : ajoutez d\'abord le morceau, puis rouvrez le PDF.</string>
     <string name="docs_attached">Associé à « %1$s ».</string>
+    <string name="docs_from_song">%1$s · de « %2$s »</string>
+    <string name="docs_delete_shared">Il disparaît aussi des autres versions de ce morceau (même titre).</string>
+    <string name="docs_shared_hint">Les versions d\'un morceau avec le même titre (ex. « Morceau - Instrumental ») partagent leurs PDF et photos.</string>
+    <string name="docs_open_lyrics">Paroles et accords</string>
 </resources>
