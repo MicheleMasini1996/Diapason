@@ -3,12 +3,14 @@ package it.michele.diapason.audio.recorder
 import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
+import android.util.Log
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import it.michele.diapason.R
+import it.michele.diapason.audio.AudioOutputs
 import it.michele.diapason.audio.analysis.SingingCoach
 import it.michele.diapason.audio.player.PlayerEngine
 import it.michele.diapason.data.SettingsRepository
@@ -19,6 +21,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -69,6 +72,13 @@ class TakeController private constructor(context: Context) {
     private var basePositionMs = 0L
     private var baseStartDelayMs = 0L
     private var loopWasEnabled = false
+
+    /** Where the song is heard while recording over it ([AudioOutputs.current]). */
+    private var output = ""
+
+    /** Readings of when the song position at the take start was heard (System.nanoTime). */
+    private val baseHeardAt = ArrayList<Long>()
+    private var baseClockJob: Job? = null
 
     /** Plays recordings. It does not take audio focus, so it can play together with the song. */
     private val takePlayer: ExoPlayer = ExoPlayer.Builder(appContext)
@@ -122,6 +132,8 @@ class TakeController private constructor(context: Context) {
         val songId = song.id
         if (!recorder.startRecording(file, format) { onTakeFinished(songId, it) }) return false
         val startedAt = SystemClock.elapsedRealtime()
+        baseClockJob?.cancel()
+        baseHeardAt.clear()
 
         if (withBase) {
             engine.open(song)
@@ -138,14 +150,38 @@ class TakeController private constructor(context: Context) {
                 engine.setLoopEnabled(false)
                 engine.seekTo(loop.startMs)
             }
+            // If the song has ended, play() starts it again from the beginning: note that place.
+            engine.moveToPlayStart()
             basePositionMs = engine.positionMs
             engine.play()
             baseStartDelayMs = SystemClock.elapsedRealtime() - startedAt
+            output = AudioOutputs.current(appContext)
+            val songMs = basePositionMs
+            baseClockJob = scope.launch { watchBaseClock(songMs) }
         } else {
             engine.pause()
         }
         _state.value = TakeState(recordingSongId = song.id, recordingWithBase = withBase, recordingStartedAt = startedAt)
         return true
+    }
+
+    /**
+     * Notes, a few times a second, when the song position [songMs] (where the take began) was
+     * actually heard. The player's position includes the headphones' delay, as far as the phone
+     * knows it; the first second of sound is skipped, while the player's clock settles.
+     */
+    private suspend fun watchBaseClock(songMs: Long) {
+        var playingSince = -1L
+        while (true) {
+            val now = System.nanoTime()
+            when {
+                !engine.player.isPlaying -> playingSince = -1
+                playingSince < 0 -> playingSince = now
+                now - playingSince >= CLOCK_SETTLE_NANOS ->
+                    baseHeardAt += TakeSync.heardAtNanos(songMs, now, engine.positionMs, engine.state.value.speed)
+            }
+            delay(CLOCK_READING_MS)
+        }
     }
 
     /** Stops recording; the take is added to the song by [onTakeFinished]. */
@@ -156,6 +192,11 @@ class TakeController private constructor(context: Context) {
     /** Runs however the recording was stopped (this screen or the notification). */
     private fun onTakeFinished(songId: String, result: RecordingResult) {
         val s = _state.value
+        baseClockJob?.cancel()
+        val measuredSyncMs = if (s.recordingWithBase) TakeSync.offsetMs(result.firstSampleNanos, baseHeardAt) else null
+        val readings = baseHeardAt.size
+        val readingsRange = TakeSync.settledRangeMs(result.firstSampleNanos, baseHeardAt)
+        val output = output
         if (s.recordingWithBase) {
             engine.pause()
             engine.restoreMix()
@@ -168,6 +209,22 @@ class TakeController private constructor(context: Context) {
         }
         val player = engine.state.value
         scope.launch {
+            // The measured delay plus what the user taught for these headphones; the old guess
+            // when it could not be measured.
+            val correction = if (measuredSyncMs != null) SyncCorrections.get(appContext, output) else 0L
+            val syncOffsetMs = when {
+                !s.recordingWithBase -> 0L
+                measuredSyncMs != null -> (measuredSyncMs + correction).coerceIn(0, Take.MAX_SYNC_OFFSET_MS)
+                else -> baseStartDelayMs + Take.DEFAULT_SYNC_OFFSET_MS
+            }
+            if (s.recordingWithBase) {
+                Log.i(
+                    TAG,
+                    "Take over '$output': measured $measuredSyncMs ms from $readings readings (later ones $readingsRange ms), " +
+                        "correction $correction ms, " +
+                        "sync $syncOffsetMs ms (old guess ${baseStartDelayMs + Take.DEFAULT_SYNC_OFFSET_MS} ms)",
+                )
+            }
             library.updateSong(songId) { song ->
                 val take = Take(
                     id = LibraryRepository.newId(),
@@ -180,7 +237,9 @@ class TakeController private constructor(context: Context) {
                     speed = player.speed,
                     semitones = player.semitones,
                     cents = player.cents,
-                    syncOffsetMs = if (s.recordingWithBase) baseStartDelayMs + Take.DEFAULT_SYNC_OFFSET_MS else 0,
+                    syncOffsetMs = syncOffsetMs,
+                    measuredSyncMs = measuredSyncMs,
+                    output = if (s.recordingWithBase) output else "",
                 )
                 song.copy(takes = song.takes + take)
             }
@@ -236,6 +295,10 @@ class TakeController private constructor(context: Context) {
     }
 
     companion object {
+        private const val TAG = "TakeSync"
+        private const val CLOCK_SETTLE_NANOS = 1_000_000_000L
+        private const val CLOCK_READING_MS = 200L
+
         @Volatile private var instance: TakeController? = null
 
         fun get(context: Context): TakeController =

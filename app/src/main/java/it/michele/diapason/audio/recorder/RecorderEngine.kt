@@ -8,6 +8,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
+import android.media.AudioTimestamp
 import android.media.MediaRecorder
 import android.os.Process
 import android.util.Log
@@ -53,7 +54,14 @@ data class RecorderState(
     val error: String? = null,
 )
 
-data class RecordingResult(val file: File, val durationMs: Long, val sampleRate: Int, val channels: Int)
+data class RecordingResult(
+    val file: File,
+    val durationMs: Long,
+    val sampleRate: Int,
+    val channels: Int,
+    /** When the first sample of the file reached the microphone (System.nanoTime); 0 = unknown. */
+    val firstSampleNanos: Long = 0,
+)
 
 /** A microphone the user can choose. */
 data class InputDevice(val id: Int, val name: String)
@@ -131,6 +139,11 @@ class RecorderEngine private constructor(context: Context) {
     private var trackCount = 0
     private var trackHopSeconds = 0.0
     private var monitorRequested = false // guarded by lock
+    // When the first recorded sample reached the microphone, to line takes up with the song
+    // (guarded by lock). The index counts every frame the capture thread has read.
+    private var firstSampleIndex = -1L
+    private var firstSampleNanos = 0L
+    private var firstSampleExact = false
 
     @Volatile private var recordedFrames = 0L
 
@@ -224,6 +237,9 @@ class RecorderEngine private constructor(context: Context) {
                 trackCount = 0
                 trackHopSeconds = PitchTrack.hopFor(t.sampleRate).toDouble() / t.sampleRate
                 recordedFrames = 0
+                firstSampleIndex = -1
+                firstSampleNanos = 0
+                firstSampleExact = false
                 waveform.clear()
                 writer == null
             }
@@ -252,7 +268,8 @@ class RecorderEngine private constructor(context: Context) {
             val callback = finishCallback
             finishCallback = null
             val track = PitchTrack(trackHopSeconds, trackValues.copyOf(trackCount))
-            Stop(w, file, t?.sampleRate ?: 0, t?.channels ?: 0, if (!monitorRequested) detachThread() else null, callback, track)
+            Log.i(TAG, "First sample at ${firstSampleNanos / 1_000_000} ms, from the recorder clock: $firstSampleExact")
+            Stop(w, file, t?.sampleRate ?: 0, t?.channels ?: 0, if (!monitorRequested) detachThread() else null, callback, track, firstSampleNanos)
         }
         stop.thread?.shutdown()
         val (w, file, rate, channels) = stop
@@ -264,7 +281,7 @@ class RecorderEngine private constructor(context: Context) {
             Log.e(TAG, "Cannot finish $file", e)
         }
         _state.update { it.copy(recording = false, paused = false) }
-        val result = RecordingResult(file, durationMs, rate, channels)
+        val result = RecordingResult(file, durationMs, rate, channels, stop.firstSampleNanos)
         stop.callback?.invoke(result)
         return result
     }
@@ -313,8 +330,12 @@ class RecorderEngine private constructor(context: Context) {
         }
     }
 
-    /** Called by the audio thread for every block it reads (gain already applied). */
-    private fun onBlock(samples: FloatArray, frames: Int, channels: Int) {
+    /**
+     * Called by the audio thread for every block it reads (gain already applied). The block's
+     * first frame is frame [startFrame] of the capture and reached the microphone at [startNanos]
+     * (System.nanoTime): [exactTime] when that comes from the recorder's own clock.
+     */
+    private fun onBlock(samples: FloatArray, frames: Int, channels: Int, startFrame: Long, startNanos: Long, exactTime: Boolean) {
         var peakL = 0f
         var peakR = 0f
         var sumL = 0.0
@@ -341,6 +362,16 @@ class RecorderEngine private constructor(context: Context) {
         synchronized(lock) {
             val w = writer ?: return
             if (_state.value.paused) return
+            // Some phones start giving the recorder's clock a little after the start: then the
+            // first sample is placed again with it, counting the frames in between.
+            if (firstSampleIndex < 0) {
+                firstSampleIndex = startFrame
+                firstSampleNanos = startNanos
+                firstSampleExact = exactTime
+            } else if (exactTime && !firstSampleExact) {
+                firstSampleNanos = startNanos - framesToNanos(startFrame - firstSampleIndex, _state.value.sampleRate)
+                firstSampleExact = true
+            }
             try {
                 w.write(samples, frames)
                 recordedFrames += frames
@@ -387,6 +418,8 @@ class RecorderEngine private constructor(context: Context) {
             val buffer = FloatArray(frames * channels)
             val analyzer = StreamingPitchAnalyzer(sampleRate, hop = PitchTrack.hopFor(sampleRate))
             val pitchCallback: (PitchResult) -> Unit = ::onPitch
+            val timestamp = AudioTimestamp()
+            var framesRead = 0L
             try {
                 record.startRecording()
                 // The actual route is known only once recording has started.
@@ -400,9 +433,19 @@ class RecorderEngine private constructor(context: Context) {
                         read += n
                     }
                     if (!running) break
+                    val startFrame = framesRead
+                    framesRead += frames
+                    // When this block reached the microphone: from the recorder's own clock when
+                    // the phone gives it, else guessed from now (the block has just arrived).
+                    val exactTime = record.getTimestamp(timestamp, AudioTimestamp.TIMEBASE_MONOTONIC) == AudioRecord.SUCCESS
+                    val startNanos = if (exactTime) {
+                        timestamp.nanoTime + framesToNanos(startFrame - timestamp.framePosition, sampleRate)
+                    } else {
+                        System.nanoTime() - framesToNanos(frames.toLong(), sampleRate)
+                    }
                     val gain = 10f.pow(gainDb / 20f)
                     if (gain != 1f) for (i in buffer.indices) buffer[i] *= gain
-                    onBlock(buffer, frames, channels)
+                    onBlock(buffer, frames, channels, startFrame, startNanos, exactTime)
                     analyzer.push(buffer, frames, channels, pitchCallback)
                 }
             } catch (e: Exception) {
@@ -474,6 +517,7 @@ class RecorderEngine private constructor(context: Context) {
         val thread: CaptureThread?,
         val callback: ((RecordingResult) -> Unit)?,
         val track: PitchTrack,
+        val firstSampleNanos: Long,
     )
 
     companion object {
@@ -481,6 +525,8 @@ class RecorderEngine private constructor(context: Context) {
         const val MAX_GAIN_DB = 24f
         private const val CLIP_LEVEL = 0.999f
         private val GAIN_KEY = floatPreferencesKey("recorder_gain_db")
+
+        private fun framesToNanos(frames: Long, rate: Int): Long = if (rate > 0) frames * 1_000_000_000L / rate else 0
         private val USEFUL_INPUTS = setOf(
             AudioDeviceInfo.TYPE_BUILTIN_MIC,
             AudioDeviceInfo.TYPE_WIRED_HEADSET,

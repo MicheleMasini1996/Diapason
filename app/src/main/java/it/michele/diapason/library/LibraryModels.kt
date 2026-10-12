@@ -110,6 +110,10 @@ data class Take(
     val cents: Int = 0,
     /** How much of the take start to skip so the voice lines up with the song (audio latency). */
     val syncOffsetMs: Long = DEFAULT_SYNC_OFFSET_MS,
+    /** That delay as measured while recording, before the user's correction (null: not measured). */
+    val measuredSyncMs: Long? = null,
+    /** Headphones or speaker the song played through while recording (see AudioOutputs). */
+    val output: String = "",
     /** The part that counts, in the take's own time (talking before singing is cut); 0 = whole. */
     val trimStartMs: Long = 0,
     val trimEndMs: Long = 0,
@@ -124,8 +128,12 @@ data class Take(
     val label: String get() = if (sharedBy.isBlank()) name else "$name · $sharedBy"
 
     companion object {
-        /** Typical microphone + headphone delay on Android phones with wired headphones. */
+        /**
+         * Typical microphone + headphone delay on Android phones with wired headphones: used for
+         * old takes, and when the delay could not be measured.
+         */
         const val DEFAULT_SYNC_OFFSET_MS = 150L
+        const val MAX_SYNC_OFFSET_MS = 2_000L
     }
 }
 

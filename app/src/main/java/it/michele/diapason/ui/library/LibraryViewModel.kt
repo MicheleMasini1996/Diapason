@@ -11,6 +11,7 @@ import it.michele.diapason.R
 import it.michele.diapason.audio.player.LoopRange
 import it.michele.diapason.audio.player.PlayerEngine
 import it.michele.diapason.audio.player.Waveform
+import it.michele.diapason.audio.recorder.SyncCorrections
 import it.michele.diapason.audio.recorder.TakeController
 import it.michele.diapason.audio.separation.SeparationManager
 import it.michele.diapason.data.SettingsRepository
@@ -526,9 +527,13 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
     fun adjustTakeSync(song: Song, takeId: String, deltaMs: Long) {
         viewModelScope.launch {
             repository.updateSong(song.id) { s ->
-                s.copy(takes = s.takes.map { if (it.id == takeId) it.copy(syncOffsetMs = (it.syncOffsetMs + deltaMs).coerceIn(0, 2_000)) else it })
+                s.copy(takes = s.takes.map { if (it.id == takeId) it.copy(syncOffsetMs = (it.syncOffsetMs + deltaMs).coerceIn(0, Take.MAX_SYNC_OFFSET_MS)) else it })
             }
-            repository.library.value.song(song.id)?.takes?.firstOrNull { it.id == takeId }?.let(engine::takeChanged)
+            val take = repository.library.value.song(song.id)?.takes?.firstOrNull { it.id == takeId } ?: return@launch
+            engine.takeChanged(take)
+            // The next takes recorded with the same headphones get the same correction.
+            val measured = take.measuredSyncMs
+            if (measured != null && take.sharedBy.isBlank()) SyncCorrections.set(getApplication<Application>(), take.output, take.syncOffsetMs - measured)
         }
     }
 

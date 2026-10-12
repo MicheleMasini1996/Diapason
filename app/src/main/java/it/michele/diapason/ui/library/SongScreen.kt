@@ -954,7 +954,8 @@ private fun TakeRow(
             }
             if (playing) TakeNotes(vm, take, playingWithBase)
             if (playingWithBase) {
-                // Bluetooth headphones add delay: let the user line the voice up with the base by ear.
+                // The delay is measured, but some phones under-report Bluetooth's: let the user line
+                // the voice up by ear (the next takes with the same headphones learn it).
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         stringResource(R.string.song_voice_sync, take.syncOffsetMs),

@@ -389,10 +389,18 @@ class PlayerEngine private constructor(context: Context) {
     fun togglePlay() = if (player.isPlaying) player.pause() else play()
 
     fun play() {
-        if (player.playbackState == Player.STATE_ENDED) player.seekTo(_state.value.loop?.startMs ?: _state.value.trimStartMs)
-        else if (_state.value.loop == null && !insideTrim(positionMs)) player.seekTo(_state.value.trimStartMs)
+        moveToPlayStart()
         if (player.playbackState == Player.STATE_IDLE) player.prepare()
         player.play()
+    }
+
+    /**
+     * Goes where [play] would start: back to the start (of the loop or the useful part) when the
+     * song has ended or is outside the useful part. Lets a take note where the song really starts.
+     */
+    fun moveToPlayStart() {
+        if (player.playbackState == Player.STATE_ENDED) player.seekTo(_state.value.loop?.startMs ?: _state.value.trimStartMs)
+        else if (_state.value.loop == null && !insideTrim(positionMs)) player.seekTo(_state.value.trimStartMs)
     }
 
     // --- the useful part of the song ---
