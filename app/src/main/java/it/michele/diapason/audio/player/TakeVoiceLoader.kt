@@ -1,5 +1,6 @@
 package it.michele.diapason.audio.player
 
+import android.util.Log
 import it.michele.diapason.audio.decodeAudio
 import it.michele.diapason.library.Take
 import it.michele.diapason.library.pitchScale
@@ -12,9 +13,9 @@ import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 /**
- * Prepares a take for [VoiceMixAudioProcessor]: mono and in song time. A take sung with the
- * song slowed down or transposed is brought back to the original speed and key, so it can then
- * follow any speed or key like the original voice.
+ * Prepares a take for [VoiceMixAudioProcessor]: mono, in song time and at a level that stands
+ * up to the song ([TakeLevel]). A take sung with the song slowed down or transposed is brought
+ * back to the original speed and key, so it can then follow any speed or key like the original voice.
  */
 object TakeVoiceLoader {
 
@@ -32,11 +33,17 @@ object TakeVoiceLoader {
         var data = mono.toArray()
         val pitch = pitchScale(take.semitones, take.cents)
         if (take.speed != 1.0 || pitch != 1.0) data = toSongTime(data, rate, take.speed, 1.0 / pitch)
+        // Recorded raw, a take is often far quieter than the song: bring it up (the file stays as it is).
+        val level = TakeLevel.measure(data, rate)
+        Log.i(TAG, "Take ${take.id}: singing ${level.singingDb.roundToInt()} dB, peaks ${level.peakDb.roundToInt()} dB, played +${level.gainDb.roundToInt()} dB")
+        val gain = level.gain
         placed(
             take,
-            TakeVoice(take.id, ShortArray(data.size) { (data[it] * 32767f).roundToInt().coerceIn(-32768, 32767).toShort() }, rate, songRate, 0),
+            TakeVoice(take.id, ShortArray(data.size) { (TakeLevel.limit(data[it] * gain) * 32767f).roundToInt().coerceIn(-32768, 32767).toShort() }, rate, songRate, 0),
         )
     }
+
+    private const val TAG = "TakeLevel"
 
     /** The same samples, placed and trimmed as [take] says now (after a sync nudge or a new trim). */
     fun placed(take: Take, voice: TakeVoice): TakeVoice {
