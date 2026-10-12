@@ -17,6 +17,7 @@ import it.michele.diapason.library.Library
 import it.michele.diapason.library.LibraryRepository
 import it.michele.diapason.library.SavedLoop
 import it.michele.diapason.library.Song
+import it.michele.diapason.library.SongDocument
 import it.michele.diapason.library.Take
 import it.michele.diapason.audio.mic.PitchTrack
 import kotlinx.coroutines.Job
@@ -186,6 +187,44 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
 
     fun closeSong() {
         saved[KEY_OPEN] = null
+        saved[KEY_DOCUMENT] = null
+    }
+
+    // --- lyrics and chords (PDFs, photos) ---
+
+    /** The document shown full screen, or null. */
+    val openDocumentId: StateFlow<String?> = saved.getStateFlow(KEY_DOCUMENT, null)
+
+    fun openDocument(document: SongDocument?) {
+        saved[KEY_DOCUMENT] = document?.id
+    }
+
+    fun addDocuments(song: Song, uris: List<Uri>) {
+        viewModelScope.launch {
+            val failed = uris.count { repository.addDocument(song.id, it) == null }
+            if (failed > 0) _message.value = LibraryMessage(text(R.string.docs_import_failed))
+        }
+    }
+
+    /** A PDF shared from another app, attached to the song the user picked. */
+    fun attachDocument(song: Song, uri: Uri) {
+        viewModelScope.launch {
+            _message.value = LibraryMessage(
+                if (repository.addDocument(song.id, uri) != null) text(R.string.docs_attached, song.title) else text(R.string.docs_import_failed),
+            )
+        }
+    }
+
+    fun renameDocument(song: Song, document: SongDocument, name: String) {
+        viewModelScope.launch { repository.updateDocument(song.id, document.id) { it.copy(name = name) } }
+    }
+
+    fun setScrollSpeed(song: Song, document: SongDocument, speed: Float) {
+        viewModelScope.launch { repository.updateDocument(song.id, document.id) { it.copy(scrollSpeed = speed) } }
+    }
+
+    fun deleteDocument(song: Song, document: SongDocument) {
+        viewModelScope.launch { repository.deleteDocument(song.id, document.id) }
     }
 
     private var importJob: Job? = null
@@ -361,6 +400,7 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
 
     private companion object {
         const val KEY_OPEN = "open_song"
+        const val KEY_DOCUMENT = "open_document"
         const val KEY_FOLDER = "folder"
         const val KEY_SORT = "sort"
         const val KEY_SECTION = "section"

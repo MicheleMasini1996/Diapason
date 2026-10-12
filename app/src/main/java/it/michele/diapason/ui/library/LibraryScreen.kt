@@ -1,5 +1,11 @@
 package it.michele.diapason.ui.library
 
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.platform.LocalContext
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -78,6 +84,7 @@ import it.michele.diapason.R
 import it.michele.diapason.audio.player.PlayerUiState
 import it.michele.diapason.library.Folder
 import it.michele.diapason.library.IncomingAudio
+import it.michele.diapason.library.IncomingDocuments
 import it.michele.diapason.library.Song
 import it.michele.diapason.ui.components.ConfirmDialog
 import it.michele.diapason.ui.components.MultiChoiceDialog
@@ -105,10 +112,33 @@ fun LibraryScreen(onOpenSettings: () -> Unit) {
         if (incoming.isNotEmpty()) vm.import(IncomingAudio.take())
     }
 
+    // PDFs shared from other apps: ask which song they belong to.
+    val incomingDocuments by IncomingDocuments.uris.collectAsStateWithLifecycle()
+    incomingDocuments.firstOrNull()?.let { uri ->
+        AttachDocumentDialog(
+            uri = uri,
+            songs = library.songs,
+            onPick = { song ->
+                vm.attachDocument(song, uri)
+                IncomingDocuments.done()
+            },
+            onDismiss = IncomingDocuments::done,
+        )
+    }
+
     val openSong = library.song(openSongId)
     val openFolder = library.folders.firstOrNull { it.id == folderId }
+    val openDocumentId by vm.openDocumentId.collectAsStateWithLifecycle()
+    val openDocument = openSong?.documents?.firstOrNull { it.id == openDocumentId }
     Box(Modifier.fillMaxSize()) {
         when {
+            openSong != null && openDocument != null -> DocumentViewer(
+                document = openDocument,
+                file = vm.repository.documentFile(openDocument),
+                engine = vm.engine,
+                onBack = { vm.openDocument(null) },
+                onScrollSpeed = { vm.setScrollSpeed(openSong, openDocument, it) },
+            )
             openSong != null -> {
                 BackHandler { vm.closeSong() }
                 SongScreen(vm = vm, song = openSong, onBack = vm::closeSong)
@@ -720,4 +750,56 @@ private fun LibraryDialogs(vm: LibraryViewModel, dialog: LibraryDialog?, setDial
             onConfirm = { ids -> vm.addToFolders(ids, setOf(dialog.folder.id)); close() },
         )
     }
+}
+
+/** Asks which song a PDF opened from another app belongs to. */
+@Composable
+private fun AttachDocumentDialog(uri: Uri, songs: List<Song>, onPick: (Song) -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val name = remember(uri) {
+        runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull() ?: uri.lastPathSegment.orEmpty()
+    }
+    var query by remember { mutableStateOf("") }
+    val shown = songs
+        .filter { query.isBlank() || it.title.contains(query.trim(), ignoreCase = true) || it.artist.contains(query.trim(), ignoreCase = true) }
+        .sortedBy { it.title.lowercase() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.docs_attach_title, name)) },
+        text = {
+            if (songs.isEmpty()) {
+                Text(stringResource(R.string.docs_attach_none))
+            } else {
+                Column {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                        items(shown, key = { it.id }) { song ->
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onPick(song) }
+                                    .padding(vertical = 10.dp, horizontal = 4.dp),
+                            ) {
+                                Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (song.artist.isNotBlank()) {
+                                    Text(song.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
+    )
 }

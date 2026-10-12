@@ -72,7 +72,9 @@ import it.michele.diapason.audio.player.PlayerEngine
 import it.michele.diapason.library.SongDocument
 import it.michele.diapason.ui.components.KeepScreenOn
 import it.michele.diapason.ui.components.formatTime
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -87,11 +89,14 @@ private class PdfPages(file: File) : AutoCloseable {
     private val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
     private val renderer = PdfRenderer(descriptor)
     private val lock = Mutex()
+    @Volatile private var closed = false
     val count: Int = renderer.pageCount
     /** Height / width of each page, to lay the list out before pages are drawn. */
     val ratios: List<Float> = (0 until count).map { i -> renderer.openPage(i).use { it.height.toFloat() / it.width } }
 
-    suspend fun render(index: Int, widthPx: Int): Bitmap = lock.withLock {
+    /** Null if the reader was closed meanwhile (the user left the page). */
+    suspend fun render(index: Int, widthPx: Int): Bitmap? = lock.withLock {
+        if (closed) return@withLock null
         withContext(Dispatchers.IO) {
             renderer.openPage(index).use { page ->
                 val height = (widthPx * page.height.toFloat() / page.width).roundToInt()
@@ -103,9 +108,15 @@ private class PdfPages(file: File) : AutoCloseable {
         }
     }
 
+    /** Closes after any page being drawn has finished (closing mid-draw would crash). */
     override fun close() {
-        renderer.close()
-        descriptor.close()
+        closed = true
+        CoroutineScope(Dispatchers.IO).launch {
+            lock.withLock {
+                renderer.close()
+                descriptor.close()
+            }
+        }
     }
 }
 
@@ -145,7 +156,9 @@ fun DocumentViewer(
     val pdf by produceState<PdfPages?>(null, file) {
         value = if (document.isPdf) withContext(Dispatchers.IO) { runCatching { PdfPages(file) }.getOrNull() } else null
     }
-    DisposableEffect(pdf) { onDispose { pdf?.close() } }
+    // Capture the instance: reading `pdf` inside onDispose would see the newer value.
+    val pages = pdf
+    DisposableEffect(pages) { onDispose { pages?.close() } }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(4.dp)) {
