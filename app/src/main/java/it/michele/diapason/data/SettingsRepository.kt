@@ -1,0 +1,99 @@
+package it.michele.diapason.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import it.michele.diapason.audio.pitch.NoteFormat
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+/** The one preferences file of the app. Feature code may add its own keys to it. */
+val Context.appDataStore: DataStore<Preferences> by preferencesDataStore(name = "diapason")
+
+/** User settings shared by several screens. */
+data class AppSettings(
+    val noteFormat: NoteFormat = NoteFormat(),
+    /** Reference pitch of A4 (La) in Hz. */
+    val a4: Double = 440.0,
+    /** Tuner: within this many cents the note shows as in tune. */
+    val tunerToleranceCents: Int = 3,
+    /** Voice: within this many cents a sung note counts as in tune. */
+    val voiceToleranceCents: Int = 15,
+    /** Microphone noise gate in dBFS: quieter sounds are ignored. */
+    val micGateDb: Int = -55,
+    /** Player: R3 high-quality time-stretch engine (true) or R2 lighter engine (false). */
+    val highQualityStretch: Boolean = true,
+    /** Player: keep the voice timbre when transposing. */
+    val preserveFormants: Boolean = false,
+    /** Keep the screen on while the tuner, voice and metronome screens are visible. */
+    val keepScreenOn: Boolean = true,
+)
+
+class SettingsRepository private constructor(private val context: Context) {
+
+    val settings: Flow<AppSettings> = context.appDataStore.data.map(::read)
+
+    suspend fun update(transform: (AppSettings) -> AppSettings) {
+        context.appDataStore.edit { p ->
+            val current = read(p)
+            val new = transform(current)
+            p[NAMING] = new.noteFormat.naming.name
+            p[ACCIDENTALS] = new.noteFormat.accidentals.name
+            p[OCTAVES] = new.noteFormat.octaves.name
+            p[A4] = new.a4
+            p[TUNER_TOL] = new.tunerToleranceCents
+            p[VOICE_TOL] = new.voiceToleranceCents
+            p[MIC_GATE] = new.micGateDb
+            p[HQ_STRETCH] = new.highQualityStretch
+            p[FORMANTS] = new.preserveFormants
+            p[SCREEN_ON] = new.keepScreenOn
+        }
+    }
+
+    private fun read(p: Preferences): AppSettings {
+        val d = AppSettings()
+        return AppSettings(
+            noteFormat = NoteFormat(
+                naming = enumOr(p[NAMING], d.noteFormat.naming),
+                accidentals = enumOr(p[ACCIDENTALS], d.noteFormat.accidentals),
+                octaves = enumOr(p[OCTAVES], d.noteFormat.octaves),
+            ),
+            a4 = p[A4] ?: d.a4,
+            tunerToleranceCents = p[TUNER_TOL] ?: d.tunerToleranceCents,
+            voiceToleranceCents = p[VOICE_TOL] ?: d.voiceToleranceCents,
+            micGateDb = p[MIC_GATE] ?: d.micGateDb,
+            highQualityStretch = p[HQ_STRETCH] ?: d.highQualityStretch,
+            preserveFormants = p[FORMANTS] ?: d.preserveFormants,
+            keepScreenOn = p[SCREEN_ON] ?: d.keepScreenOn,
+        )
+    }
+
+    companion object {
+        private val NAMING = stringPreferencesKey("note_naming")
+        private val ACCIDENTALS = stringPreferencesKey("note_accidentals")
+        private val OCTAVES = stringPreferencesKey("note_octaves")
+        private val A4 = doublePreferencesKey("a4")
+        private val TUNER_TOL = intPreferencesKey("tuner_tolerance")
+        private val VOICE_TOL = intPreferencesKey("voice_tolerance")
+        private val MIC_GATE = intPreferencesKey("mic_gate_db")
+        private val HQ_STRETCH = booleanPreferencesKey("hq_stretch")
+        private val FORMANTS = booleanPreferencesKey("preserve_formants")
+        private val SCREEN_ON = booleanPreferencesKey("keep_screen_on")
+
+        private inline fun <reified E : Enum<E>> enumOr(value: String?, default: E): E =
+            value?.let { v -> enumValues<E>().firstOrNull { it.name == v } } ?: default
+
+        @Volatile private var instance: SettingsRepository? = null
+
+        fun get(context: Context): SettingsRepository =
+            instance ?: synchronized(this) {
+                instance ?: SettingsRepository(context.applicationContext).also { instance = it }
+            }
+    }
+}

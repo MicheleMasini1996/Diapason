@@ -1,0 +1,32 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Tuning fork: two prongs joined by a U, and a stem. -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="@color/icon_foreground"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:pathData="M44,30 L44,56 A10,10 0 0 0 64,56 L64,30" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="@color/icon_foreground"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:pathData="M54,66 L54,82" />
+    <!-- Sound waves. -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#998C9EFF"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M34,36 A16,16 0 0 0 34,52" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#998C9EFF"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M74,36 A16,16 0 0 1 74,52" />
+</vector>
