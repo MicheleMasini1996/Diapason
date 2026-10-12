@@ -47,4 +47,5 @@
     <string name="notif_metronome_channel">Metronome</string>
     <string name="notif_metronome_channel_desc">Shows the metronome while it plays in the background</string>
     <string name="notif_metronome_title">Metronome · %1$d BPM</string>
+    <string name="error_take_unreadable">This take cannot be read.</string>
 </resources>

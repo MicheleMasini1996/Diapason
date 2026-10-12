@@ -66,6 +66,17 @@ data class Song(
     /** Mixer volumes (0..1) used when the song has stems. */
     val voiceVolume: Float = 1f,
     val baseVolume: Float = 1f,
+    /** The voice heard over the base: null = the original one, else one of [takes]. */
+    val voiceTakeId: String? = null,
+    /** The useful part (e.g. without the chatter before a rehearsal); 0 = from the start / to the end. */
+    val trimStartMs: Long = 0,
+    val trimEndMs: Long = 0,
+    /** Start/end the app suggests cutting at, until the user accepts or dismisses it. */
+    val trimSuggestion: TrimRange? = null,
+    /** The suggestion was looked for (and answered, if there was one): do not ask again. */
+    val trimReviewed: Boolean = false,
+    /** How in tune the original (separated) voice is, for comparison with the takes. */
+    val voiceScore: SingingScore? = null,
     /** Lyrics, chords, scores: PDFs or photos attached to the song. */
     val documents: List<SongDocument> = emptyList(),
 ) {
@@ -99,10 +110,43 @@ data class Take(
     val cents: Int = 0,
     /** How much of the take start to skip so the voice lines up with the song (audio latency). */
     val syncOffsetMs: Long = DEFAULT_SYNC_OFFSET_MS,
+    /** The part that counts, in the take's own time (talking before singing is cut); 0 = whole. */
+    val trimStartMs: Long = 0,
+    val trimEndMs: Long = 0,
+    /** Suggested cut (where the singing starts and ends), until accepted or dismissed. */
+    val trimSuggestion: TrimRange? = null,
+    val trimReviewed: Boolean = false,
+    val score: SingingScore? = null,
 ) {
     companion object {
         /** Typical microphone + headphone delay on Android phones with wired headphones. */
         const val DEFAULT_SYNC_OFFSET_MS = 150L
+    }
+}
+
+/** A part of a recording, in milliseconds. */
+@Serializable
+data class TrimRange(val startMs: Long, val endMs: Long)
+
+/**
+ * How in tune a sung voice is: [score] 0-100, from how much of the singing is on notes of the
+ * key of the moment ([inScalePercent]) and how close to the centre of the note ([centsOff],
+ * typical distance in cents). [weakSpots] are the passages to practise, in song time.
+ */
+@Serializable
+data class SingingScore(
+    val score: Int,
+    val inScalePercent: Int,
+    val centsOff: Int,
+    val weakSpots: List<TrimRange> = emptyList(),
+    /** Seconds of singing that were judged. */
+    val sungSeconds: Int = 0,
+    /** Method used; 0 in scores saved before it was recorded. Set explicitly: defaults are not saved. */
+    val version: Int = 0,
+) {
+    companion object {
+        /** Raised when the method changes, so older scores are computed again. */
+        const val VERSION = 2
     }
 }
 

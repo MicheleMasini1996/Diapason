@@ -112,7 +112,7 @@ class SeparationDeviceTest {
         instrumentation.runOnMainSync {
             engine.player.addListener(listener)
             engine.player.volume = 0f
-            engine.stemMix.voiceGain = 0f
+            engine.voiceMix.voiceGain = 0f
             engine.player.setMediaItem(MediaItem.fromUri(Uri.fromFile(stems)))
             engine.player.prepare()
             engine.player.play()
@@ -126,7 +126,7 @@ class SeparationDeviceTest {
         instrumentation.runOnMainSync {
             engine.player.stop()
             engine.player.removeListener(listener)
-            engine.stemMix.voiceGain = 1f
+            engine.voiceMix.voiceGain = 1f
         }
         listOf(mix, truth, mixRaw, truthRaw, stems).forEach { it.delete() }
         assertTrue("stems playback: ${error?.errorCodeName} position $position", error == null && position >= 1_000)

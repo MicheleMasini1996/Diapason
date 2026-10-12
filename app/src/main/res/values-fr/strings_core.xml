@@ -47,4 +47,5 @@
     <string name="notif_metronome_channel">Métronome</string>
     <string name="notif_metronome_channel_desc">Affiche le métronome quand il joue en arrière-plan</string>
     <string name="notif_metronome_title">Métronome · %1$d BPM</string>
+    <string name="error_take_unreadable">Impossible de lire cette prise.</string>
 </resources>

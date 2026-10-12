@@ -23,6 +23,7 @@ import it.michele.diapason.library.Take
 import it.michele.diapason.library.cleanTitle
 import it.michele.diapason.library.titleKey
 import it.michele.diapason.ui.components.TitleSuggestion
+import it.michele.diapason.audio.analysis.SingingCoach
 import it.michele.diapason.audio.mic.PitchTrack
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -422,18 +423,71 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
 
     fun adjustTakeSync(song: Song, takeId: String, deltaMs: Long) {
         viewModelScope.launch {
-            if (takes.state.value.playingTakeId == takeId) takes.nudgeSync(deltaMs)
             repository.updateSong(song.id) { s ->
                 s.copy(takes = s.takes.map { if (it.id == takeId) it.copy(syncOffsetMs = (it.syncOffsetMs + deltaMs).coerceIn(0, 2_000)) else it })
             }
+            repository.library.value.song(song.id)?.takes?.firstOrNull { it.id == takeId }?.let(engine::takeChanged)
         }
     }
 
     fun deleteTake(song: Song, takeId: String) {
         viewModelScope.launch {
             if (takes.state.value.playingTakeId == takeId) takes.stopPlayback()
+            engine.forgetTake(takeId)
             repository.deleteTake(song.id, takeId)
         }
+    }
+
+    // --- voices over the base, cuts and scores ---
+
+    val coach = SingingCoach.get(app)
+
+    /** Hears [take] over the base instead of the original voice (null = original / none). */
+    fun selectVoice(song: Song, take: Take?) = engine.selectVoice(song, take)
+
+    /** Waveform of a take, for cutting it. */
+    suspend fun takeWaveform(take: Take): FloatArray? =
+        Waveform.load(repository.takeFile(take), File(repository.waveformDir, "take-${take.id}.bin"))
+
+    /** Keeps [startMs]..[endMs] of a take (0 = from the start / to the end); the score is redone. */
+    fun setTakeTrim(song: Song, take: Take, startMs: Long, endMs: Long) {
+        viewModelScope.launch {
+            repository.updateSong(song.id) { s ->
+                s.copy(
+                    takes = s.takes.map {
+                        if (it.id != take.id) it else it.copy(trimStartMs = startMs, trimEndMs = endMs, trimSuggestion = null, trimReviewed = true, score = null)
+                    },
+                )
+            }
+            repository.library.value.song(song.id)?.takes?.firstOrNull { it.id == take.id }?.let(engine::takeChanged)
+            coach.refresh(song.id)
+        }
+    }
+
+    fun dismissTakeTrim(song: Song, take: Take) {
+        viewModelScope.launch {
+            repository.updateSong(song.id) { s ->
+                s.copy(takes = s.takes.map { if (it.id == take.id) it.copy(trimSuggestion = null, trimReviewed = true) else it })
+            }
+        }
+    }
+
+    /** Keeps [startMs]..[endMs] of the song (e.g. without talk); all scores are redone. */
+    fun setSongTrim(song: Song, startMs: Long, endMs: Long) {
+        viewModelScope.launch {
+            repository.updateSong(song.id) { s ->
+                s.copy(
+                    trimStartMs = startMs, trimEndMs = endMs, trimSuggestion = null, trimReviewed = true,
+                    voiceScore = null, takes = s.takes.map { it.copy(score = null) },
+                )
+            }
+            engine.setTrim(song, startMs, endMs)
+            coach.refresh(song.id)
+        }
+    }
+
+    fun dismissSongTrim(song: Song) {
+        viewModelScope.launch { repository.updateSong(song.id) { it.copy(trimSuggestion = null, trimReviewed = true) } }
     }
 
     // --- voice / base separation ---

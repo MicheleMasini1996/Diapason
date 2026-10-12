@@ -9,6 +9,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import it.michele.diapason.R
+import it.michele.diapason.audio.analysis.SingingCoach
 import it.michele.diapason.audio.player.PlayerEngine
 import it.michele.diapason.data.SettingsRepository
 import it.michele.diapason.library.LibraryRepository
@@ -18,15 +19,25 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import kotlin.math.max
+
+/** What plays in the headphones, besides the base, while recording a take. */
+sealed interface RecordingGuide {
+    /** Only the base: the user sings instead of the original voice. */
+    data object BaseOnly : RecordingGuide
+
+    /** The original (separated) voice, quietly, as a guide. */
+    data class Original(val volume: Float) : RecordingGuide
+
+    /** An earlier take, as a guide. */
+    data class EarlierTake(val take: Take, val volume: Float) : RecordingGuide
+}
 
 data class TakeState(
     val recordingSongId: String? = null,
@@ -76,8 +87,21 @@ class TakeController private constructor(context: Context) {
 
     private var startJob: Job? = null
 
+    /** The song started playing a take over the base: its end (or a pause) ends that. */
+    private var baseStarted = false
+
     init {
         scope.launch { SettingsRepository.get(appContext).settings.collect { recordingFormat = it.recordingFormat } }
+        scope.launch {
+            engine.state.collect { player ->
+                if (!_state.value.playingWithBase) return@collect
+                if (player.isPlaying) {
+                    baseStarted = true
+                } else if (baseStarted) {
+                    _state.update { it.copy(playingTakeId = null, playingWithBase = false) }
+                }
+            }
+        }
     }
 
     val takePositionMs: Long get() = takePlayer.currentPosition
@@ -87,9 +111,10 @@ class TakeController private constructor(context: Context) {
 
     /**
      * Starts recording. With [withBase] the song plays from its current position (or from the
-     * start of the active loop) while recording, so the take can be heard over it later.
+     * start of the active loop) while recording, so the take can be heard over it later;
+     * [guide] says what is heard besides the base (the user's own mix comes back afterwards).
      */
-    fun startRecording(song: Song, withBase: Boolean): Boolean {
+    fun startRecording(song: Song, withBase: Boolean, guide: RecordingGuide = RecordingGuide.BaseOnly): Boolean {
         if (_state.value.isRecording) return false
         stopPlayback()
         val format = recordingFormat
@@ -100,6 +125,12 @@ class TakeController private constructor(context: Context) {
 
         if (withBase) {
             engine.open(song)
+            val base = engine.state.value.baseVolume.takeIf { it > 0f } ?: 1f
+            when (guide) {
+                RecordingGuide.BaseOnly -> engine.setTemporaryMix(null, 0f, base)
+                is RecordingGuide.Original -> engine.setTemporaryMix(null, guide.volume, base)
+                is RecordingGuide.EarlierTake -> engine.setTemporaryMix(guide.take, guide.volume, base)
+            }
             val loop = engine.state.value.loop
             loopWasEnabled = engine.state.value.loopEnabled
             // The take is one straight line in time: the song must not jump back while recording.
@@ -127,6 +158,7 @@ class TakeController private constructor(context: Context) {
         val s = _state.value
         if (s.recordingWithBase) {
             engine.pause()
+            engine.restoreMix()
             if (loopWasEnabled) engine.setLoopEnabled(true)
         }
         _state.value = TakeState()
@@ -152,46 +184,45 @@ class TakeController private constructor(context: Context) {
                 )
                 song.copy(takes = song.takes + take)
             }
+            // Score it and look for talk to cut, in the background.
+            SingingCoach.get(appContext).refresh(songId)
         }
     }
 
-    /** Plays [take]; with [withBase] the song plays along, lined up with the recording. */
+    /**
+     * Plays [take]: alone, or with [withBase] over the song (the take becomes the voice heard,
+     * mixed in song time: it follows speed, transposition and loops).
+     */
     fun play(song: Song, take: Take, withBase: Boolean) {
         if (_state.value.isRecording) return
         stopPlayback()
-        val file = library.takeFile(take)
-        takePlayer.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
-        takePlayer.prepare()
-        val useBase = withBase && take.withBase
-        _state.value = TakeState(playingTakeId = take.id, playingWithBase = useBase)
-
-        if (!useBase) {
-            engine.pause()
-            takePlayer.play()
+        if (withBase && take.withBase) {
+            engine.selectVoice(song, take)
+            // Where the kept part of the take begins, in the song.
+            engine.seekTo((take.songPositionMs + (take.trimStartMs - take.syncOffsetMs) * take.speed).toLong().coerceAtLeast(0))
+            baseStarted = false
+            _state.value = TakeState(playingTakeId = take.id, playingWithBase = true)
+            engine.play()
             return
         }
-        engine.open(song)
-        engine.setLoopEnabled(false)
-        engine.setSpeed(take.speed)
-        engine.setPitch(take.semitones, take.cents)
-        engine.seekTo(take.songPositionMs)
-        takePlayer.seekTo(take.syncOffsetMs.coerceAtLeast(0))
-        // Start both only when both are ready, so they begin together.
-        startJob = scope.launch {
-            withTimeoutOrNull(3_000) {
-                while (takePlayer.playbackState != Player.STATE_READY ||
-                    engine.player.playbackState != Player.STATE_READY
-                ) delay(20)
-            }
-            if (_state.value.playingTakeId != take.id) return@launch
-            engine.play()
-            takePlayer.play()
-        }
+        engine.pause()
+        takePlayer.setMediaItem(MediaItem.fromUri(Uri.fromFile(library.takeFile(take))))
+        takePlayer.prepare()
+        takePlayer.seekTo(take.trimStartMs)
+        _state.value = TakeState(playingTakeId = take.id)
+        takePlayer.play()
     }
 
-    /** Shifts the playing take against the song by [deltaMs] (positive = voice earlier). */
-    fun nudgeSync(deltaMs: Long) {
-        if (_state.value.playingWithBase) takePlayer.seekTo((takePlayer.currentPosition + deltaMs).coerceAtLeast(0))
+    /** Plays [take] alone from [fromMs] (to check where to cut it). */
+    fun playFrom(take: Take, fromMs: Long) {
+        if (_state.value.isRecording) return
+        stopPlayback()
+        engine.pause()
+        takePlayer.setMediaItem(MediaItem.fromUri(Uri.fromFile(library.takeFile(take))))
+        takePlayer.prepare()
+        takePlayer.seekTo(fromMs.coerceAtLeast(0))
+        _state.value = TakeState(playingTakeId = take.id)
+        takePlayer.play()
     }
 
     fun stopPlayback() {

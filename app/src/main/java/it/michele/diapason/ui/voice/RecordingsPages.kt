@@ -66,6 +66,7 @@ import it.michele.diapason.ui.components.ConfirmDialog
 import it.michele.diapason.ui.components.DetailsDialog
 import it.michele.diapason.ui.components.NoteLanesGraph
 import it.michele.diapason.ui.components.TrackCurve
+import it.michele.diapason.ui.components.medianAround
 import it.michele.diapason.ui.components.formatDay
 import it.michele.diapason.ui.components.formatTime
 import it.michele.diapason.ui.components.rememberAppSettings

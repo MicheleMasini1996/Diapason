@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
@@ -17,6 +18,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.michele.diapason.audio.mic.PitchTrack
+import it.michele.diapason.library.Take
 import it.michele.diapason.audio.pitch.NoteFormat
 import it.michele.diapason.audio.pitch.NoteMath
 import it.michele.diapason.ui.theme.Palette
@@ -46,14 +48,37 @@ class TrackCurve(private val track: PitchTrack, private val a4: Double, private 
             point(i * hop, if (hz.isNaN()) Float.NaN else (NoteMath.frequencyToMidi(hz.toDouble(), a4) + semitones).toFloat())
         }
     }
+}
 
-    /** Median pitch around [seconds] (for the vertical position of the graph). */
-    fun medianAround(seconds: Double, spanSeconds: Double = 2.5): Float? {
-        val values = ArrayList<Float>()
-        points(seconds - spanSeconds, seconds + spanSeconds) { _, m -> if (!m.isNaN()) values.add(m) }
-        if (values.size < 10) return null
-        values.sort()
-        return values[values.size / 2]
+/** Median pitch around [seconds] (for the vertical position of the graph). */
+fun PitchCurve.medianAround(seconds: Double, spanSeconds: Double = 2.5): Float? {
+    val values = ArrayList<Float>()
+    points(seconds - spanSeconds, seconds + spanSeconds) { _, m -> if (!m.isNaN()) values.add(m) }
+    if (values.size < 10) return null
+    values.sort()
+    return values[values.size / 2]
+}
+
+/**
+ * The notes of a take shown in song time, in the song's original key plus [shift] semitones
+ * (e.g. the player's transposition). Only the kept part of the take is shown.
+ */
+class TakeCurve(private val track: PitchTrack, private val take: Take, private val a4: Double, private val shift: Double = 0.0) : PitchCurve {
+    override fun points(startSec: Double, endSec: Double, point: (Double, Float) -> Unit) {
+        val start = take.songPositionMs / 1000.0
+        val offset = take.syncOffsetMs / 1000.0
+        fun takeTime(songSeconds: Double) = offset + (songSeconds - start) / take.speed
+        val keepFrom = take.trimStartMs / 1000.0
+        val keepTo = if (take.trimEndMs > 0) take.trimEndMs / 1000.0 else Double.MAX_VALUE
+        val hop = track.hopSeconds
+        val from = (maxOf(takeTime(startSec), keepFrom) / hop).toInt().coerceAtLeast(0)
+        val to = ceil(minOf(takeTime(endSec), keepTo) / hop).toInt().coerceAtMost(track.hz.size - 1)
+        val move = shift - (take.semitones + take.cents / 100.0)
+        for (i in from..to) {
+            val hz = track.hz[i]
+            val songTime = start + (i * hop - offset) * take.speed
+            point(songTime, if (hz.isNaN()) Float.NaN else (NoteMath.frequencyToMidi(hz.toDouble(), a4) + move).toFloat())
+        }
     }
 }
 
@@ -84,6 +109,10 @@ fun NoteLanesGraph(
     playhead: (() -> Double)? = null,
     target: Int? = null,
     onPickNote: ((Int) -> Unit)? = null,
+    /** Colour of each point (e.g. red outside the key); by default, how close to its note. */
+    colorOf: ((seconds: Double, midi: Float) -> Color)? = null,
+    /** Notes of the key at the moment shown (12 flags from C), tinted in the lanes. */
+    scale: (() -> BooleanArray?)? = null,
 ) {
     val measurer = rememberTextMeasurer(cacheSize = 64)
     val camera = remember { GraphCamera() }
@@ -118,6 +147,7 @@ fun NoteLanesGraph(
         val laneH = h / SPAN
         fun y(midi: Float) = h - (midi - bottom) * laneH
 
+        val keyNotes = scale?.invoke()
         for (m in floor(bottom).toInt() - 1..ceil(bottom + SPAN).toInt() + 1) {
             val top = y(m + 0.5f)
             val laneColor = when {
@@ -126,6 +156,9 @@ fun NoteLanesGraph(
                 else -> Palette.Surface
             }
             drawRect(laneColor, topLeft = Offset(labelW, top), size = Size(plotW, laneH))
+            if (keyNotes != null && keyNotes[Math.floorMod(m, 12)]) {
+                drawRect(Palette.Good.copy(alpha = 0.09f), topLeft = Offset(labelW, top), size = Size(plotW, laneH))
+            }
             drawLine(Palette.Outline.copy(alpha = 0.5f), Offset(labelW, top), Offset(w, top), strokeWidth = 1f)
             val label = NoteMath.label(m, format)
             val strong = Math.floorMod(m, 12) == 0 || m == target
@@ -147,7 +180,7 @@ fun NoteLanesGraph(
             }
             val px = x(t)
             val py = y(midi)
-            val color = intonationOf((midi - midi.roundToInt()) * 100.0, tolerance).color
+            val color = colorOf?.invoke(t, midi) ?: intonationOf((midi - midi.roundToInt()) * 100.0, tolerance).color
             // Join consecutive points, but not across a leap (that would draw a fake glide).
             if (!prevMidi.isNaN() && abs(midi - prevMidi) < 1.5f) {
                 drawLine(color, Offset(prevX, prevY), Offset(px, py), strokeWidth = stroke, cap = StrokeCap.Round)

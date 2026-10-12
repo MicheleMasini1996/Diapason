@@ -42,6 +42,8 @@ class LibraryRepository private constructor(context: Context) {
     val waveformDir = File(root, "waveforms")
     val recordingsDir = File(root, "recordings")
     val documentsDir = File(root, "documents")
+    /** Key of each song, worked out once (see SingingCoach). */
+    val analysisDir = File(root, "analysis")
     private val indexFile = File(root, "library.json")
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
@@ -55,7 +57,7 @@ class LibraryRepository private constructor(context: Context) {
     val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
 
     init {
-        listOf(audioDir, takesDir, waveformDir, recordingsDir, documentsDir).forEach { it.mkdirs() }
+        listOf(audioDir, takesDir, waveformDir, recordingsDir, documentsDir, analysisDir).forEach { it.mkdirs() }
         scope.launch {
             mutex.withLock {
                 _library.value = readIndex()
@@ -163,10 +165,12 @@ class LibraryRepository private constructor(context: Context) {
                 PitchTrack.fileFor(File(audioDir, it)).delete()
             }
             File(waveformDir, "${song.id}.bin").delete()
+            File(analysisDir, "${song.id}.key.json").delete()
             if (heir == null) song.documents.forEach { documentFile(it).delete() }
             song.takes.forEach {
                 takeFile(it).delete()
                 PitchTrack.fileFor(takeFile(it)).delete()
+                File(waveformDir, "take-${it.id}.bin").delete()
             }
         }
     }
@@ -176,7 +180,7 @@ class LibraryRepository private constructor(context: Context) {
     /** Deletes the separated voice/base file to free space; the song itself stays. */
     suspend fun deleteStems(songId: String) {
         val file = _library.value.song(songId)?.let(::stemsFile)
-        updateSong(songId) { it.copy(stemsFileName = null) }
+        updateSong(songId) { it.copy(stemsFileName = null, voiceScore = null, voiceTakeId = null) }
         withContext(Dispatchers.IO) {
             file?.delete()
             file?.let { PitchTrack.fileFor(it).delete() }
@@ -185,10 +189,13 @@ class LibraryRepository private constructor(context: Context) {
 
     suspend fun deleteTake(songId: String, takeId: String) {
         val take = _library.value.song(songId)?.takes?.firstOrNull { it.id == takeId } ?: return
-        updateSong(songId) { s -> s.copy(takes = s.takes.filterNot { it.id == takeId }) }
+        updateSong(songId) { s ->
+            s.copy(takes = s.takes.filterNot { it.id == takeId }, voiceTakeId = s.voiceTakeId?.takeIf { it != takeId })
+        }
         withContext(Dispatchers.IO) {
             takeFile(take).delete()
             PitchTrack.fileFor(takeFile(take)).delete()
+            File(waveformDir, "take-${take.id}.bin").delete()
         }
     }
 

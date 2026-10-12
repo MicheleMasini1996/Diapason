@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Headphones
@@ -79,9 +80,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.michele.diapason.R
+import it.michele.diapason.audio.analysis.KeyTrack
 import it.michele.diapason.audio.mic.PitchTrack
 import it.michele.diapason.audio.player.LoopRange
 import it.michele.diapason.audio.player.PlayerUiState
+import it.michele.diapason.audio.recorder.RecordingGuide
 import it.michele.diapason.audio.recorder.TakeState
 import it.michele.diapason.audio.separation.SeparationService
 import it.michele.diapason.library.SavedLoop
@@ -90,12 +93,15 @@ import it.michele.diapason.library.Take
 import it.michele.diapason.ui.components.ConfirmDialog
 import it.michele.diapason.ui.components.DetailsDialog
 import it.michele.diapason.ui.components.NoteLanesGraph
+import it.michele.diapason.ui.components.PitchCurve
+import it.michele.diapason.ui.components.TakeCurve
 import it.michele.diapason.ui.components.TextInputDialog
 import it.michele.diapason.ui.components.TrackCurve
 import it.michele.diapason.ui.components.formatDay
 import it.michele.diapason.ui.components.formatTime
 import it.michele.diapason.ui.components.formatTimePrecise
 import it.michele.diapason.ui.components.hasMicPermission
+import it.michele.diapason.ui.components.medianAround
 import it.michele.diapason.ui.components.rememberAppSettings
 import it.michele.diapason.ui.components.shareAudioFile
 import it.michele.diapason.ui.theme.Palette
@@ -111,6 +117,8 @@ private const val SEPARATION_MB_PER_MINUTE = 12
 
 private sealed interface SongDialog {
     data object EditInfo : SongDialog
+    data object Trim : SongDialog
+    data class TrimTake(val take: Take) : SongDialog
     data object Delete : SongDialog
     data class SaveLoop(val range: LoopRange) : SongDialog
     data class RenameLoop(val loop: SavedLoop) : SongDialog
@@ -130,6 +138,8 @@ fun SongScreen(vm: LibraryViewModel, song: Song, onBack: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(0) }
 
     LaunchedEffect(song.id) { vm.engine.open(song) }
+    // Key, cuts to suggest and scores: worked out in the background when something is missing.
+    LaunchedEffect(song) { vm.coach.refresh(song.id) }
 
     // Poll the play position ~30 times a second while the page is visible.
     val position by produceState(0L, song.id) {
@@ -145,7 +155,7 @@ fun SongScreen(vm: LibraryViewModel, song: Song, onBack: () -> Unit) {
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (takeState.isRecording) vm.takes.stopRecording() }
 
     Column(Modifier.fillMaxSize()) {
-        SongTopBar(song, onBack, onEdit = { dialog = SongDialog.EditInfo }, onDelete = { dialog = SongDialog.Delete })
+        SongTopBar(song, onBack, onEdit = { dialog = SongDialog.EditInfo }, onTrim = { dialog = SongDialog.Trim }, onDelete = { dialog = SongDialog.Delete })
 
         Column(
             Modifier
@@ -167,6 +177,15 @@ fun SongScreen(vm: LibraryViewModel, song: Song, onBack: () -> Unit) {
             // Other versions of this song (same title): one tap to switch.
             val versions = remember(library, song) { vm.versionsOf(library, song) }
             if (versions.size > 1) VersionChips(versions, song, onPick = vm::openSong)
+            // Talk before or after a rehearsal recording: offer to cut it.
+            song.trimSuggestion?.takeIf { !song.trimReviewed }?.let { range ->
+                TrimSuggestion(
+                    text = trimSuggestionText(range, duration, singing = false),
+                    onAccept = { vm.setSongTrim(song, range.startMs, range.endMs) },
+                    onReview = { dialog = SongDialog.Trim },
+                    onDismiss = { vm.dismissSongTrim(song) },
+                )
+            }
 
             Spacer(Modifier.height(8.dp))
             WaveformBar(
@@ -225,6 +244,7 @@ fun SongScreen(vm: LibraryViewModel, song: Song, onBack: () -> Unit) {
                     song = song,
                     takeState = takeState,
                     onRename = { dialog = SongDialog.RenameTake(it) },
+                    onTrim = { dialog = SongDialog.TrimTake(it) },
                     onDelete = { dialog = SongDialog.DeleteTake(it) },
                 )
                 2 -> DocumentsTab(vm, song, documents)
@@ -245,6 +265,32 @@ fun SongScreen(vm: LibraryViewModel, song: Song, onBack: () -> Unit) {
             onDismiss = { dialog = null },
             onSave = { t, a, d -> vm.editSongInfo(song, t.ifBlank { song.title }, a, d); dialog = null },
         )
+        SongDialog.Trim -> TrimDialog(
+            title = stringResource(R.string.trim_title_song),
+            peaks = peaks,
+            durationMs = duration,
+            startMs = song.trimStartMs,
+            endMs = song.trimEndMs,
+            suggestion = song.trimSuggestion,
+            onListen = { vm.engine.seekTo(it); vm.engine.player.play() },
+            onDismiss = { dialog = null },
+            onSave = { start, end -> vm.setSongTrim(song, start, end); dialog = null },
+        )
+        is SongDialog.TrimTake -> {
+            val take = song.takes.firstOrNull { it.id == d.take.id } ?: d.take
+            val takePeaks by produceState<FloatArray?>(null, take.id) { value = vm.takeWaveform(take) }
+            TrimDialog(
+                title = stringResource(R.string.trim_title_take),
+                peaks = takePeaks,
+                durationMs = take.durationMs,
+                startMs = take.trimStartMs,
+                endMs = take.trimEndMs,
+                suggestion = take.trimSuggestion,
+                onListen = { vm.takes.playFrom(take, it) },
+                onDismiss = { vm.takes.stopPlayback(); dialog = null },
+                onSave = { start, end -> vm.takes.stopPlayback(); vm.setTakeTrim(song, take, start, end); dialog = null },
+            )
+        }
         SongDialog.Delete -> ConfirmDialog(
             title = stringResource(R.string.song_delete_title),
             message = stringResource(R.string.song_delete_message, song.title),
@@ -307,46 +353,52 @@ private fun SeparationCard(vm: LibraryViewModel, song: Song, player: PlayerUiSta
                 }
             }
             val running = separation.step
-            when {
-                separation.songId == song.id && running != null -> {
-                    val (text, progress) = SeparationService.describe(LocalContext.current, running)
-                    Text(text)
-                    if (progress >= 0) {
-                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-                    } else {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                    }
-                    Text(
-                        stringResource(R.string.song_sep_background),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    TextButton(onClick = vm::cancelSeparation) { Text(stringResource(R.string.common_cancel)) }
+            val separatingThis = separation.songId == song.id && running != null
+            val coachWorking by vm.coach.working.collectAsStateWithLifecycle()
+            if (separatingThis) {
+                val (text, progress) = SeparationService.describe(LocalContext.current, running!!)
+                Text(text)
+                if (progress >= 0) {
+                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                } else {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
-                song.stemsFileName != null -> {
-                    StemSlider(stringResource(R.string.song_stem_voice), player.voiceVolume) { vm.engine.setStemVolumes(it, player.baseVolume) }
-                    StemSlider(stringResource(R.string.song_stem_backing), player.baseVolume) { vm.engine.setStemVolumes(player.voiceVolume, it) }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(
-                            Triple(R.string.song_mix_all, 1f, 1f),
-                            Triple(R.string.song_mix_backing_only, 0f, 1f),
-                            Triple(R.string.song_mix_voice_only, 1f, 0f),
-                        ).forEach { (label, v, b) ->
-                            FilterChip(
-                                selected = player.voiceVolume == v && player.baseVolume == b,
-                                onClick = { vm.engine.setStemVolumes(v, b) },
-                                label = { Text(stringResource(label)) },
-                            )
-                        }
-                    }
-                    VoiceNotes(vm, song, player)
-                }
-                running != null -> Text(
-                    stringResource(R.string.song_sep_other_running),
-                    style = MaterialTheme.typography.bodyMedium,
+                Text(
+                    stringResource(R.string.song_sep_background),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                else -> {
+                TextButton(onClick = vm::cancelSeparation) { Text(stringResource(R.string.common_cancel)) }
+            }
+            // Original voice or one of the takes, over the base.
+            VoiceChoices(vm, song, player)
+            if (song.stemsFileName != null || player.voiceTakeId != null) {
+                StemSlider(stringResource(R.string.song_stem_voice), player.voiceVolume) { vm.engine.setStemVolumes(it, player.baseVolume) }
+                StemSlider(stringResource(R.string.song_stem_backing), player.baseVolume) { vm.engine.setStemVolumes(player.voiceVolume, it) }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        Triple(R.string.song_mix_all, 1f, 1f),
+                        Triple(R.string.song_mix_backing_only, 0f, 1f),
+                        Triple(R.string.song_mix_voice_only, 1f, 0f),
+                    ).forEach { (label, v, b) ->
+                        FilterChip(
+                            selected = player.voiceVolume == v && player.baseVolume == b,
+                            onClick = { vm.engine.setStemVolumes(v, b) },
+                            label = { Text(stringResource(label)) },
+                        )
+                    }
+                }
+                ScoreSummary(vm, song, player, working = song.id in coachWorking)
+                VoiceNotes(vm, song, player)
+            }
+            if (song.stemsFileName == null && !separatingThis) {
+                if (running != null) {
+                    Text(
+                        stringResource(R.string.song_sep_other_running),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
                     Text(
                         stringResource(R.string.song_sep_intro),
                         style = MaterialTheme.typography.bodyMedium,
@@ -421,14 +473,21 @@ private sealed interface VoiceNotesState {
 @Composable
 private fun VoiceNotes(vm: LibraryViewModel, song: Song, player: PlayerUiState) {
     val settings by rememberAppSettings()
+    // The notes of the voice heard: the original one, or the chosen take.
+    val take = song.takes.firstOrNull { it.id == player.voiceTakeId }
+    if (take == null && song.stemsFileName == null) return
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.song_voice_notes), modifier = Modifier.weight(1f))
         Switch(checked = settings.showVoiceNotes, onCheckedChange = vm::setShowVoiceNotes)
     }
     if (!settings.showVoiceNotes) return
-    val notes by produceState<VoiceNotesState>(VoiceNotesState.Reading, song.stemsFileName) {
-        value = VoiceNotesState.Ready(vm.voiceNotes(song))
+    val notes by produceState<VoiceNotesState>(VoiceNotesState.Reading, song.stemsFileName, take?.id) {
+        value = VoiceNotesState.Reading
+        value = VoiceNotesState.Ready(if (take != null) vm.takeTrack(take) else vm.voiceNotes(song))
     }
+    // The key of the base, once worked out: notes outside it turn red, its notes are tinted.
+    val working by vm.coach.working.collectAsStateWithLifecycle()
+    val key by produceState<KeyTrack?>(null, song.id, song.stemsFileName, working) { value = vm.coach.knownKey(song) }
     when (val n = notes) {
         VoiceNotesState.Reading -> Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -451,13 +510,16 @@ private fun VoiceNotes(vm: LibraryViewModel, song: Song, player: PlayerUiState) 
                 return
             }
             val shift = player.semitones + player.cents / 100.0
-            val curve = remember(track, settings.a4, shift) { TrackCurve(track, settings.a4, shift) }
+            val curve: PitchCurve = remember(track, take, settings.a4, shift) {
+                if (take != null) TakeCurve(track, take, settings.a4, shift) else TrackCurve(track, settings.a4, shift)
+            }
             val frameState = remember { mutableLongStateOf(0L) }
             LaunchedEffect(Unit) {
                 while (true) withFrameNanos { frameState.longValue = it }
             }
             // Song time: at any speed the playhead stays on the note being sung.
             val position = { frameState.longValue; vm.engine.positionMs / 1000.0 }
+            val k = key
             NoteLanesGraph(
                 curve = curve,
                 window = { val p = position(); (p - 3.0)..(p + 5.0) },
@@ -465,6 +527,8 @@ private fun VoiceNotes(vm: LibraryViewModel, song: Song, player: PlayerUiState) 
                 playhead = position,
                 format = settings.noteFormat,
                 tolerance = settings.voiceToleranceCents,
+                colorOf = k?.let { keyColors(it, shift, settings.voiceToleranceCents) },
+                scale = k?.let { { keyScale(it, position(), shift) } },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(240.dp)
@@ -484,7 +548,7 @@ private fun StemSlider(label: String, value: Float, onChange: (Float) -> Unit) {
 }
 
 @Composable
-private fun SongTopBar(song: Song, onBack: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun SongTopBar(song: Song, onBack: () -> Unit, onEdit: () -> Unit, onTrim: () -> Unit, onDelete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -513,6 +577,7 @@ private fun SongTopBar(song: Song, onBack: () -> Unit, onEdit: () -> Unit, onDel
             IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.song_options)) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.song_menu_edit)) }, onClick = { menu = false; onEdit() })
+                DropdownMenuItem(text = { Text(stringResource(R.string.trim_menu)) }, onClick = { menu = false; onTrim() })
                 DropdownMenuItem(text = { Text(stringResource(R.string.song_menu_delete)) }, onClick = { menu = false; onDelete() })
             }
         }
@@ -622,15 +687,20 @@ private fun TakesTab(
     song: Song,
     takeState: TakeState,
     onRename: (Take) -> Unit,
+    onTrim: (Take) -> Unit,
     onDelete: (Take) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var withBase by rememberSaveable { mutableStateOf(true) }
+    // What plays in the headphones besides the base while recording.
+    var guide by rememberSaveable { mutableStateOf(GUIDE_NONE) }
+    var guideVolume by rememberSaveable { mutableStateOf(0.4f) }
     var micDenied by remember { mutableStateOf(false) }
+    val start = { vm.takes.startRecording(song, withBase, if (withBase) recordingGuide(song, guide, guideVolume) else RecordingGuide.BaseOnly) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         micDenied = !granted
-        if (granted) vm.takes.startRecording(song, withBase)
+        if (granted) start()
     }
     val recordingHere = takeState.recordingSongId == song.id
 
@@ -646,7 +716,7 @@ private fun TakesTab(
                     onClick = {
                         when {
                             recordingHere -> vm.takes.stopRecording()
-                            context.hasMicPermission() -> vm.takes.startRecording(song, withBase)
+                            context.hasMicPermission() -> start()
                             else -> permission.launch(Manifest.permission.RECORD_AUDIO)
                         }
                     },
@@ -666,6 +736,21 @@ private fun TakesTab(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
+            }
+            if (withBase && !recordingHere) {
+                Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    GuideChoice(
+                        song = song,
+                        guide = guide,
+                        volume = guideVolume,
+                        onGuide = { id ->
+                            guide = id
+                            // Get an earlier take ready now, so it is heard from the first second.
+                            song.takes.firstOrNull { it.id == id }?.let(vm.engine::prepareTake)
+                        },
+                        onVolume = { guideVolume = it },
+                    )
                 }
             }
             if (micDenied) {
@@ -691,10 +776,12 @@ private fun TakesTab(
                 playing = takeState.playingTakeId == take.id,
                 playingWithBase = takeState.playingTakeId == take.id && takeState.playingWithBase,
                 vm = vm,
+                song = song,
                 onPlay = { base -> vm.takes.play(song, take, base) },
                 onStop = vm.takes::stopPlayback,
                 onSync = { delta -> vm.adjustTakeSync(song, take.id, delta) },
                 onRename = { onRename(take) },
+                onTrim = { onTrim(take) },
                 onShare = { scope.launch { context.shareAudioFile(vm.repository.takeFile(take), "${song.title} - ${take.name}") } },
                 onDelete = { onDelete(take) },
             )
@@ -765,6 +852,7 @@ private fun RecordingInfo(vm: LibraryViewModel, state: TakeState) {
 @Composable
 private fun TakeRow(
     vm: LibraryViewModel,
+    song: Song,
     take: Take,
     playing: Boolean,
     playingWithBase: Boolean,
@@ -772,6 +860,7 @@ private fun TakeRow(
     onStop: () -> Unit,
     onSync: (Long) -> Unit,
     onRename: () -> Unit,
+    onTrim: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -784,7 +873,10 @@ private fun TakeRow(
         Column(Modifier.padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(take.name, fontWeight = FontWeight.Medium)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(take.name, fontWeight = FontWeight.Medium)
+                        scoreLabel(take.score)?.let { ScorePill(it) }
+                    }
                     val locale = LocalConfiguration.current.locales[0]
                     val date = java.text.SimpleDateFormat("d MMM, HH:mm", locale).format(java.util.Date(take.createdAt))
                     val backing = if (take.withBase) {
@@ -807,6 +899,11 @@ private fun TakeRow(
                             leadingIcon = { Icon(Icons.Outlined.Edit, null) },
                             text = { Text(stringResource(R.string.song_rename)) },
                             onClick = { menu = false; onRename() },
+                        )
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Outlined.ContentCut, null) },
+                            text = { Text(stringResource(R.string.trim_menu)) },
+                            onClick = { menu = false; onTrim() },
                         )
                         DropdownMenuItem(
                             leadingIcon = { Icon(Icons.Outlined.Share, null) },
@@ -843,7 +940,16 @@ private fun TakeRow(
                     }
                 }
             }
-            if (playing) TakeNotes(vm, take)
+            // Talk before the singing: offer to cut it (the score then ignores it).
+            take.trimSuggestion?.takeIf { !take.trimReviewed }?.let { range ->
+                TrimSuggestion(
+                    text = trimSuggestionText(range, take.durationMs, singing = true),
+                    onAccept = { vm.setTakeTrim(song, take, range.startMs, range.endMs) },
+                    onReview = onTrim,
+                    onDismiss = { vm.dismissTakeTrim(song, take) },
+                )
+            }
+            if (playing) TakeNotes(vm, take, playingWithBase)
             if (playingWithBase) {
                 // Bluetooth headphones add delay: let the user line the voice up with the base by ear.
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -860,17 +966,23 @@ private fun TakeRow(
     }
 }
 
-/** The notes of the take scrolling past a playhead, while it plays. */
+/** The notes of the take scrolling past a playhead, while it plays (alone, or over the song). */
 @Composable
-private fun TakeNotes(vm: LibraryViewModel, take: Take) {
+private fun TakeNotes(vm: LibraryViewModel, take: Take, overSong: Boolean) {
     val settings by rememberAppSettings()
     val track by produceState<PitchTrack?>(null, take.id) { value = vm.takeTrack(take) }
     val frameState = remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {
         while (true) withFrameNanos { frameState.longValue = it }
     }
-    val curve = track?.let { remember(it, settings.a4) { TrackCurve(it, settings.a4) } } ?: return
-    val position = { frameState.longValue; vm.takes.takePositionMs / 1000.0 }
+    val t = track ?: return
+    val player by vm.engine.state.collectAsStateWithLifecycle()
+    val shift = player.semitones + player.cents / 100.0
+    // Over the song, the take is drawn in song time (it follows speed, loops and transposition).
+    val curve: PitchCurve = remember(t, take, overSong, settings.a4, shift) {
+        if (overSong) TakeCurve(t, take, settings.a4, shift) else TrackCurve(t, settings.a4)
+    }
+    val position = { frameState.longValue; (if (overSong) vm.engine.positionMs else vm.takes.takePositionMs) / 1000.0 }
     NoteLanesGraph(
         curve = curve,
         window = { val p = position(); (p - 3.0)..(p + 5.0) },
@@ -883,6 +995,24 @@ private fun TakeNotes(vm: LibraryViewModel, take: Take) {
             .height(200.dp)
             .padding(top = 8.dp, end = 10.dp),
     )
+}
+
+/** A small score badge next to a take's name. */
+@Composable
+private fun ScorePill(text: String) {
+    Surface(
+        color = MaterialTheme.colorScheme.primaryContainer,
+        shape = RoundedCornerShape(8.dp),
+        modifier = Modifier.padding(start = 8.dp),
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+        )
+    }
 }
 
 @OptIn(FlowPreview::class)
