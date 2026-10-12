@@ -53,7 +53,7 @@
     <string name="song_loops_empty">Aucune boucle enregistrée. Placez A et B, puis appuyez sur la disquette pour enregistrer le passage avec un nom (ex. « Refrain »).</string>
     <string name="song_loop_options">Options de la boucle</string>
     <string name="song_rename">Renommer</string>
-    <string name="song_share">Partager</string>
+    <string name="song_share">Partager l\'audio</string>
     <string name="song_delete">Supprimer</string>
 
     <!-- Takes -->

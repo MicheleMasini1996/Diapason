@@ -100,7 +100,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 /** File types offered by the picker: anything audio, plus videos (their soundtrack is used). */
-internal val AUDIO_TYPES = arrayOf("audio/*", "video/*", "application/ogg", "application/octet-stream")
+internal val AUDIO_TYPES = arrayOf("audio/*", "video/*", "application/ogg", "application/octet-stream", "application/zip")
 
 @Composable
 fun LibraryScreen(onOpenSettings: () -> Unit) {
@@ -123,6 +123,12 @@ fun LibraryScreen(onOpenSettings: () -> Unit) {
         val song = library.song(requestedSong) ?: return@LaunchedEffect
         vm.openSong(song)
         SongRequests.done()
+    }
+
+    // A package from a friend: say what it holds and ask before adding it.
+    val packages by vm.incomingPackages.collectAsStateWithLifecycle()
+    packages.firstOrNull()?.let { pack ->
+        IncomingPackageDialog(pack, onAdd = { vm.acceptPackage(pack) }, onDismiss = { vm.dismissPackage(pack) })
     }
 
     // PDFs shared from other apps: ask which song they belong to.

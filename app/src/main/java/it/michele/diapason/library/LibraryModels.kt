@@ -117,7 +117,12 @@ data class Take(
     val trimSuggestion: TrimRange? = null,
     val trimReviewed: Boolean = false,
     val score: SingingScore? = null,
+    /** Who sang it, when it came from a friend (empty = the user). */
+    val sharedBy: String = "",
 ) {
+    /** "Presa 1", or "Presa 1 · Marco" for a friend's take. */
+    val label: String get() = if (sharedBy.isBlank()) name else "$name · $sharedBy"
+
     companion object {
         /** Typical microphone + headphone delay on Android phones with wired headphones. */
         const val DEFAULT_SYNC_OFFSET_MS = 150L
@@ -179,6 +184,8 @@ data class Recording(
     val sampleRate: Int = 0,
     val channels: Int = 0,
     val sizeBytes: Long = 0,
+    /** Who sang it, when it came from a friend (empty = the user). */
+    val sharedBy: String = "",
 )
 
 /** A folder of songs. Its order is kept, so it also works as a setlist (scaletta). */

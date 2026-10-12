@@ -20,7 +20,9 @@ import it.michele.diapason.library.Library
 import it.michele.diapason.library.LibraryRepository
 import it.michele.diapason.library.Recording
 import it.michele.diapason.library.Song
+import it.michele.diapason.library.SharePackages
 import it.michele.diapason.library.SongDocument
+import it.michele.diapason.data.SettingsRepository
 import it.michele.diapason.library.SongRequests
 import it.michele.diapason.library.Take
 import it.michele.diapason.library.cleanTitle
@@ -302,6 +304,27 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             repository.recordingToSong(recording)
             _message.value = getApplication<Application>().getString(R.string.recordings_added_to_library, title)
+        }
+    }
+
+    // --- sending a recording to a friend ---
+
+    private val packages = SharePackages(app, repository)
+    private val settings = SettingsRepository.get(app)
+
+    /** The name friends see on what the user shares (asked once). */
+    val shareName: StateFlow<String> = settings.settings.map { it.shareName }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
+    fun shareRecording(recording: Recording, name: String, onReady: (File) -> Unit) {
+        viewModelScope.launch {
+            settings.update { it.copy(shareName = name.trim()) }
+            try {
+                onReady(packages.exportRecording(recording, name))
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _message.value = getApplication<Application>().getString(R.string.share_failed)
+            }
         }
     }
 

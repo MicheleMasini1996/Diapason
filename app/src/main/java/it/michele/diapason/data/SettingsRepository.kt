@@ -39,6 +39,8 @@ data class AppSettings(
     val recordingFormat: RecordingFormat = RecordingFormat.FLAC,
     /** Song page: show the notes of the separated voice. */
     val showVoiceNotes: Boolean = true,
+    /** The name friends see on what the user shares ("Presa 1 · Michele"). */
+    val shareName: String = "",
 )
 
 class SettingsRepository private constructor(private val context: Context) {
@@ -61,6 +63,7 @@ class SettingsRepository private constructor(private val context: Context) {
             p[SCREEN_ON] = new.keepScreenOn
             p[REC_FORMAT] = new.recordingFormat.name
             p[VOICE_NOTES] = new.showVoiceNotes
+            p[SHARE_NAME] = new.shareName
         }
     }
 
@@ -84,6 +87,7 @@ class SettingsRepository private constructor(private val context: Context) {
             preserveFormants = p[FORMANTS] ?: d.preserveFormants,
             keepScreenOn = p[SCREEN_ON] ?: d.keepScreenOn,
             showVoiceNotes = p[VOICE_NOTES] ?: d.showVoiceNotes,
+            shareName = p[SHARE_NAME] ?: d.shareName,
             recordingFormat = enumOr(p[REC_FORMAT], d.recordingFormat),
         )
     }
@@ -100,6 +104,7 @@ class SettingsRepository private constructor(private val context: Context) {
         private val FORMANTS = booleanPreferencesKey("preserve_formants")
         private val SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         private val VOICE_NOTES = booleanPreferencesKey("show_voice_notes")
+        private val SHARE_NAME = stringPreferencesKey("share_name")
         private val REC_FORMAT = stringPreferencesKey("recording_format")
 
         private inline fun <reified E : Enum<E>> enumOr(value: String?, default: E): E =

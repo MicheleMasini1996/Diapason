@@ -47,7 +47,7 @@
     <!-- Recordings list and player -->
     <string name="recordings_back">Indietro</string>
     <string name="recordings_options">Opzioni</string>
-    <string name="recordings_share">Condividi</string>
+    <string name="recordings_share">Condividi l\'audio</string>
     <string name="recordings_add_to_library">Aggiungi alla Libreria</string>
     <string name="recordings_delete">Elimina</string>
     <string name="recordings_delete_title">Eliminare la registrazione?</string>

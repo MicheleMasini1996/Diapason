@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sharing songs, takes and recordings with a friend (packages). -->
+<resources>
+    <string name="share_from">de %1$s</string>
+    <string name="share_menu">Partager avec un ami</string>
+    <string name="share_title">Partager avec un ami</string>
+    <string name="share_name">Votre nom (votre ami le voit)</string>
+    <string name="share_takes">Prises</string>
+    <string name="share_no_takes">Pas encore de prise : le paquet contiendra seulement le morceau.</string>
+    <string name="share_documents">Paroles et accords (%1$d)</string>
+    <string name="share_base">L\'accompagnement (%1$s)</string>
+    <string name="share_stems">Aussi voix et accompagnement séparés (%1$s)</string>
+    <string name="share_loops_notes">Boucles et notes</string>
+    <string name="share_no_base_hint">Sans l\'accompagnement, votre ami entend les prises dessus seulement s\'il a le même fichier audio ; sinon elles arrivent comme enregistrements dans l\'onglet Voix.</string>
+    <string name="share_size">Environ %1$s</string>
+    <string name="share_send">Partager</string>
+    <string name="share_preparing">Préparation du paquet…</string>
+    <string name="share_failed">Impossible de créer le paquet.</string>
+    <string name="share_recording_menu">Envoyer à un ami (Diapason)</string>
+    <string name="share_name_title">Votre nom</string>
+    <string name="share_name_hint">Votre ami le voit à côté de ce que vous envoyez</string>
+    <string name="package_title">Paquet de %1$s</string>
+    <string name="package_title_anonymous">Paquet Diapason</string>
+    <string name="package_with_base">avec l\'accompagnement</string>
+    <string name="package_with_stems">voix et accompagnement séparés</string>
+    <string name="package_loops_notes">boucles et notes</string>
+    <string name="package_add">Ajouter</string>
+    <string name="package_added_song">Ajouté à « %1$s » : %2$s.</string>
+    <string name="package_added_new">Nouveau morceau « %1$s » : %2$s.</string>
+    <string name="package_nothing_new">Rien de nouveau : vous aviez déjà tout ce que contient ce paquet.</string>
+    <string name="package_failed">Ce fichier n\'est pas un paquet Diapason, ou il est endommagé.</string>
+    <plurals name="package_takes">
+        <item quantity="one">%d prise</item>
+        <item quantity="many">%d prises</item>
+        <item quantity="other">%d prises</item>
+    </plurals>
+    <plurals name="package_documents">
+        <item quantity="one">%d document</item>
+        <item quantity="many">%d documents</item>
+        <item quantity="other">%d documents</item>
+    </plurals>
+    <plurals name="package_recordings">
+        <item quantity="one">%d enregistrement</item>
+        <item quantity="many">%d enregistrements</item>
+        <item quantity="other">%d enregistrements</item>
+    </plurals>
+    <plurals name="package_as_recordings">
+        <item quantity="one">%d prise est arrivée comme enregistrement (sans accompagnement)</item>
+        <item quantity="many">%d prises sont arrivées comme enregistrements (sans accompagnement)</item>
+        <item quantity="other">%d prises sont arrivées comme enregistrements (sans accompagnement)</item>
+    </plurals>
+</resources>

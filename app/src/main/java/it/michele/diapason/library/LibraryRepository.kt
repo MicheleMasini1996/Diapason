@@ -33,10 +33,10 @@ import java.util.UUID
  *   library/documents/     PDFs and pictures attached to songs (lyrics, chords)
  *   library/waveforms/     cached waveform pictures of songs
  */
-class LibraryRepository private constructor(context: Context) {
+class LibraryRepository private constructor(context: Context, rootDir: File? = null) {
 
     private val appContext = context.applicationContext
-    private val root = File(appContext.filesDir, "library")
+    private val root = rootDir ?: File(appContext.filesDir, "library")
     val audioDir = File(root, "audio")
     val takesDir = File(root, "takes")
     val waveformDir = File(root, "waveforms")
@@ -378,5 +378,9 @@ class LibraryRepository private constructor(context: Context) {
             }
 
         fun newId(): String = UUID.randomUUID().toString()
+
+        /** A separate library in [dir], for tests (never the user's own). */
+        @androidx.annotation.VisibleForTesting
+        fun forTests(context: Context, dir: File): LibraryRepository = LibraryRepository(context, dir)
     }
 }

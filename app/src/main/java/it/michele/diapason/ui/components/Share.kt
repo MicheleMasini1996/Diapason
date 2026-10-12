@@ -33,3 +33,14 @@ suspend fun Context.shareAudioFile(file: File, title: String) {
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     startActivity(Intent.createChooser(send, getString(R.string.common_share_chooser, title)))
 }
+
+/** Opens Android's share sheet for a file that is already in the shared folder (e.g. a package). */
+fun Context.shareFile(file: File, mime: String, title: String) {
+    val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
+    val send = Intent(Intent.ACTION_SEND)
+        .setType(mime)
+        .putExtra(Intent.EXTRA_STREAM, uri)
+        .putExtra(Intent.EXTRA_TITLE, file.name)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    startActivity(Intent.createChooser(send, getString(R.string.common_share_chooser, title)))
+}

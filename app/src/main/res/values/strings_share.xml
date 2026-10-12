@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sharing songs, takes and recordings with a friend (packages). -->
+<resources>
+    <string name="share_from">from %1$s</string>
+    <string name="share_menu">Share with a friend</string>
+    <string name="share_title">Share with a friend</string>
+    <string name="share_name">Your name (your friend sees it)</string>
+    <string name="share_takes">Takes</string>
+    <string name="share_no_takes">No takes yet: the package holds the song only.</string>
+    <string name="share_documents">Lyrics and chords (%1$d)</string>
+    <string name="share_base">Backing track (%1$s)</string>
+    <string name="share_stems">Also voice and base separated (%1$s)</string>
+    <string name="share_loops_notes">Loops and notes</string>
+    <string name="share_no_base_hint">Without the base, your friend hears the takes over it only with the same audio file; otherwise they arrive as recordings in the Voice tab.</string>
+    <string name="share_size">About %1$s</string>
+    <string name="share_send">Share</string>
+    <string name="share_preparing">Preparing the package…</string>
+    <string name="share_failed">The package could not be made.</string>
+    <string name="share_recording_menu">Send to a friend (Diapason)</string>
+    <string name="share_name_title">Your name</string>
+    <string name="share_name_hint">Your friend sees it next to what you send</string>
+    <string name="package_title">Package from %1$s</string>
+    <string name="package_title_anonymous">Diapason package</string>
+    <string name="package_with_base">with the base</string>
+    <string name="package_with_stems">voice and base separated</string>
+    <string name="package_loops_notes">loops and notes</string>
+    <string name="package_add">Add</string>
+    <string name="package_added_song">Added to \"%1$s\": %2$s.</string>
+    <string name="package_added_new">New song \"%1$s\": %2$s.</string>
+    <string name="package_nothing_new">Nothing new: you already had everything in this package.</string>
+    <string name="package_failed">This file is not a Diapason package, or it is damaged.</string>
+    <plurals name="package_takes">
+        <item quantity="one">%d take</item>
+        <item quantity="other">%d takes</item>
+    </plurals>
+    <plurals name="package_documents">
+        <item quantity="one">%d document</item>
+        <item quantity="other">%d documents</item>
+    </plurals>
+    <plurals name="package_recordings">
+        <item quantity="one">%d recording</item>
+        <item quantity="other">%d recordings</item>
+    </plurals>
+    <plurals name="package_as_recordings">
+        <item quantity="one">%d take arrived as a recording (no base)</item>
+        <item quantity="other">%d takes arrived as recordings (no base)</item>
+    </plurals>
+</resources>

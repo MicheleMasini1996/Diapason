@@ -46,7 +46,7 @@
     <!-- Recordings list and player -->
     <string name="recordings_back">Back</string>
     <string name="recordings_options">Options</string>
-    <string name="recordings_share">Share</string>
+    <string name="recordings_share">Share the audio</string>
     <string name="recordings_add_to_library">Add to Library</string>
     <string name="recordings_delete">Delete</string>
     <string name="recordings_delete_title">Delete the recording?</string>

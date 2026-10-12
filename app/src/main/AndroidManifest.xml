@@ -54,6 +54,14 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="audio/*" />
             </intent-filter>
+            <!-- A package from a friend (songs, takes, lyrics): a zip with "diapason.json" inside. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+            </intent-filter>
             <!-- Lyrics and chords: a PDF opened or shared from another app is attached to a song. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

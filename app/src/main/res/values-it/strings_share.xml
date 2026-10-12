@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sharing songs, takes and recordings with a friend (packages). -->
+<resources>
+    <string name="share_from">da %1$s</string>
+    <string name="share_menu">Condividi con un amico</string>
+    <string name="share_title">Condividi con un amico</string>
+    <string name="share_name">Il tuo nome (lo vede il tuo amico)</string>
+    <string name="share_takes">Prese</string>
+    <string name="share_no_takes">Ancora nessuna presa: il pacchetto conterrà solo il brano.</string>
+    <string name="share_documents">Testo e accordi (%1$d)</string>
+    <string name="share_base">La base (%1$s)</string>
+    <string name="share_stems">Anche voce e base separate (%1$s)</string>
+    <string name="share_loops_notes">Loop e note</string>
+    <string name="share_no_base_hint">Senza la base, il tuo amico sente le prese sopra la base solo se ha lo stesso file audio; altrimenti arrivano come registrazioni nella scheda Voce.</string>
+    <string name="share_size">Circa %1$s</string>
+    <string name="share_send">Condividi</string>
+    <string name="share_preparing">Preparo il pacchetto…</string>
+    <string name="share_failed">Non sono riuscito a creare il pacchetto.</string>
+    <string name="share_recording_menu">Manda a un amico (Diapason)</string>
+    <string name="share_name_title">Il tuo nome</string>
+    <string name="share_name_hint">Il tuo amico lo vede accanto a quello che mandi</string>
+    <string name="package_title">Pacchetto da %1$s</string>
+    <string name="package_title_anonymous">Pacchetto Diapason</string>
+    <string name="package_with_base">con la base</string>
+    <string name="package_with_stems">voce e base separate</string>
+    <string name="package_loops_notes">loop e note</string>
+    <string name="package_add">Aggiungi</string>
+    <string name="package_added_song">Aggiunto a \"%1$s\": %2$s.</string>
+    <string name="package_added_new">Nuovo brano \"%1$s\": %2$s.</string>
+    <string name="package_nothing_new">Niente di nuovo: avevi già tutto quello che c\'è in questo pacchetto.</string>
+    <string name="package_failed">Questo file non è un pacchetto Diapason, oppure è danneggiato.</string>
+    <plurals name="package_takes">
+        <item quantity="one">%d presa</item>
+        <item quantity="many">%d prese</item>
+        <item quantity="other">%d prese</item>
+    </plurals>
+    <plurals name="package_documents">
+        <item quantity="one">%d documento</item>
+        <item quantity="many">%d documenti</item>
+        <item quantity="other">%d documenti</item>
+    </plurals>
+    <plurals name="package_recordings">
+        <item quantity="one">%d registrazione</item>
+        <item quantity="many">%d registrazioni</item>
+        <item quantity="other">%d registrazioni</item>
+    </plurals>
+    <plurals name="package_as_recordings">
+        <item quantity="one">%d presa è arrivata come registrazione (manca la base)</item>
+        <item quantity="many">%d prese sono arrivate come registrazioni (manca la base)</item>
+        <item quantity="other">%d prese sono arrivate come registrazioni (manca la base)</item>
+    </plurals>
+</resources>

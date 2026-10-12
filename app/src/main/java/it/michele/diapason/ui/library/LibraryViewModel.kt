@@ -19,6 +19,10 @@ import it.michele.diapason.library.LibraryRepository
 import it.michele.diapason.library.SavedLoop
 import it.michele.diapason.library.Song
 import it.michele.diapason.library.SongDocument
+import it.michele.diapason.library.PackageManifest
+import it.michele.diapason.library.PackageResult
+import it.michele.diapason.library.ShareChoice
+import it.michele.diapason.library.SharePackages
 import it.michele.diapason.library.Take
 import it.michele.diapason.library.cleanTitle
 import it.michele.diapason.library.titleKey
@@ -65,6 +69,9 @@ data class LibraryMessage(
     val putInFolder: List<String> = emptyList(),
     val undo: (() -> Unit)? = null,
 )
+
+/** A package received from a friend, with what it holds. */
+data class IncomingPackage(val uri: Uri, val manifest: PackageManifest)
 
 /** One song in the list, with all its versions (files with the same title), newest first. */
 data class SongGroup(val key: String, val title: String, val artist: String, val versions: List<Song>)
@@ -281,6 +288,89 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
 
     /** Copies the chosen files into the library; opens the song when only one was added. */
     fun import(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            // Packages from a friend are opened apart (after a confirmation); the rest is audio.
+            val audio = ArrayList<Uri>()
+            for (uri in uris) {
+                val manifest = packages.inspect(uri)
+                if (manifest != null) _incomingPackages.value += IncomingPackage(uri, manifest) else audio += uri
+            }
+            importAudioFiles(audio)
+        }
+    }
+
+    // --- sharing with a friend ---
+
+    val packages = SharePackages(app, repository)
+
+    /** The name friends see on what the user shares. */
+    val shareName: StateFlow<String> = settings.settings.map { it.shareName }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
+    private val _sharing = MutableStateFlow(false)
+    val sharing: StateFlow<Boolean> = _sharing.asStateFlow()
+
+    /** Builds the package of [song] and hands it to [onReady] (to open the share sheet). */
+    fun shareSong(song: Song, choice: ShareChoice, name: String, onReady: (File) -> Unit) {
+        viewModelScope.launch {
+            settings.update { it.copy(shareName = name.trim()) }
+            _sharing.value = true
+            try {
+                onReady(packages.exportSong(song, choice, name))
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _message.value = LibraryMessage(text(R.string.share_failed))
+            } finally {
+                _sharing.value = false
+            }
+        }
+    }
+
+    private val _incomingPackages = MutableStateFlow<List<IncomingPackage>>(emptyList())
+
+    /** Packages received, waiting for the user to add them. */
+    val incomingPackages: StateFlow<List<IncomingPackage>> = _incomingPackages.asStateFlow()
+
+    fun dismissPackage(pack: IncomingPackage) {
+        _incomingPackages.value -= pack
+    }
+
+    fun acceptPackage(pack: IncomingPackage) {
+        _incomingPackages.value -= pack
+        val previous = importJob
+        importJob = viewModelScope.launch {
+            previous?.join()
+            _import.value = ImportProgress(0, 1, 0)
+            val result = try {
+                packages.import(pack.uri)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                null
+            } finally {
+                _import.value = null
+            }
+            _message.value = LibraryMessage(if (result == null) text(R.string.package_failed) else describe(result))
+            result?.songId?.let { library.value.song(it) }?.takeIf { result.takes > 0 || result.newSong }?.let(::openSong)
+        }
+    }
+
+    private fun describe(r: PackageResult): String {
+        val parts = listOfNotNull(
+            r.takes.takeIf { it > 0 }?.let { plural(R.plurals.package_takes, it) },
+            r.documents.takeIf { it > 0 }?.let { plural(R.plurals.package_documents, it) },
+            r.recordings.takeIf { it > 0 }?.let { plural(R.plurals.package_recordings, it) },
+            r.takesAsRecordings.takeIf { it > 0 }?.let { plural(R.plurals.package_as_recordings, it) },
+        )
+        return when {
+            r.newSong -> text(R.string.package_added_new, r.songTitle, parts.joinToString(", ").ifEmpty { "✓" })
+            parts.isEmpty() -> text(R.string.package_nothing_new)
+            r.songId != null -> text(R.string.package_added_song, r.songTitle, parts.joinToString(", "))
+            else -> parts.joinToString(", ").replaceFirstChar { it.uppercase() } + "."
+        }
+    }
+
+    private fun importAudioFiles(uris: List<Uri>) {
         if (uris.isEmpty()) return
         val previous = importJob
         importJob = viewModelScope.launch {

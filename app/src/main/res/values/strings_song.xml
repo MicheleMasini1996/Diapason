@@ -52,7 +52,7 @@
     <string name="song_loops_empty">No saved loops. Set A and B, then tap the disk icon to save the passage with a name (e.g. \"Chorus\").</string>
     <string name="song_loop_options">Loop options</string>
     <string name="song_rename">Rename</string>
-    <string name="song_share">Share</string>
+    <string name="song_share">Share the audio</string>
     <string name="song_delete">Delete</string>
 
     <!-- Takes -->

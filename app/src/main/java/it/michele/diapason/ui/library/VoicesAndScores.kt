@@ -81,7 +81,7 @@ internal fun VoiceChoices(vm: LibraryViewModel, song: Song, player: PlayerUiStat
             FilterChip(selected = player.voiceTakeId == null, onClick = { vm.selectVoice(song, null) }, label = { Text(label) })
         }
         items(takes, key = { it.id }) { take ->
-            val label = scoreLabel(take.score)?.let { "${take.name} · $it" } ?: take.name
+            val label = scoreLabel(take.score)?.let { "${take.label} · $it" } ?: take.label
             FilterChip(selected = player.voiceTakeId == take.id, onClick = { vm.selectVoice(song, take) }, label = { Text(label) })
         }
     }
@@ -259,7 +259,7 @@ internal fun GuideChoice(song: Song, guide: String, volume: Float, onGuide: (Str
             item { FilterChip(selected = guide == GUIDE_ORIGINAL, onClick = { onGuide(GUIDE_ORIGINAL) }, label = { Text(stringResource(R.string.guide_original)) }) }
         }
         items(takes, key = { it.id }) { take ->
-            FilterChip(selected = guide == take.id, onClick = { onGuide(take.id) }, label = { Text(take.name) })
+            FilterChip(selected = guide == take.id, onClick = { onGuide(take.id) }, label = { Text(take.label) })
         }
     }
     if (guide != GUIDE_NONE) {

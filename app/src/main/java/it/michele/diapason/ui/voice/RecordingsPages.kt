@@ -65,12 +65,14 @@ import it.michele.diapason.library.SongDocument
 import it.michele.diapason.ui.components.ConfirmDialog
 import it.michele.diapason.ui.components.DetailsDialog
 import it.michele.diapason.ui.components.NoteLanesGraph
+import it.michele.diapason.ui.components.TextInputDialog
 import it.michele.diapason.ui.components.TrackCurve
-import it.michele.diapason.ui.components.medianAround
 import it.michele.diapason.ui.components.formatDay
 import it.michele.diapason.ui.components.formatTime
+import it.michele.diapason.ui.components.medianAround
 import it.michele.diapason.ui.components.rememberAppSettings
 import it.michele.diapason.ui.components.shareAudioFile
+import it.michele.diapason.ui.components.shareFile
 import it.michele.diapason.ui.library.DocumentViewer
 import it.michele.diapason.ui.library.MiniTransport
 import it.michele.diapason.ui.theme.Palette
@@ -83,6 +85,8 @@ import kotlinx.coroutines.launch
 
 private sealed interface RecordingDialog {
     data class Details(val recording: Recording) : RecordingDialog
+    /** The user's name is needed before the first package is sent. */
+    data class ShareName(val recording: Recording) : RecordingDialog
     data class Delete(val entry: VoiceEntry, val name: String) : RecordingDialog
 }
 
@@ -149,10 +153,22 @@ private fun EntryMenu(vm: RecordingsViewModel, entry: VoiceEntry, onDialog: (Rec
                 },
             )
             if (recording != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.share_recording_menu)) },
+                    onClick = {
+                        open = false
+                        val name = vm.shareName.value
+                        if (name.isBlank()) {
+                            onDialog(RecordingDialog.ShareName(recording))
+                        } else {
+                            vm.shareRecording(recording, name) { context.shareFile(it, "application/zip", title) }
+                        }
+                    },
+                )
                 DropdownMenuItem(text = { Text(stringResource(R.string.recordings_add_to_library)) }, onClick = { open = false; vm.addToLibrary(recording, title) })
             }
             // "Take 1 · Song" or "Song · 5 Oct 2026": clear about which one goes, among versions of a song.
-            val name = entry.take?.let { "${it.name} · $title" } ?: "$title · ${formatDay(entry.date)}"
+            val name = entry.take?.let { "${it.label} · $title" } ?: "$title · ${formatDay(entry.date)}"
             DropdownMenuItem(text = { Text(stringResource(R.string.recordings_delete)) }, onClick = { open = false; onDialog(RecordingDialog.Delete(entry, name)) })
         }
     }
@@ -171,6 +187,20 @@ private fun RecordingDialogs(vm: RecordingsViewModel, dialog: RecordingDialog?, 
             onDismiss = onDone,
             onSave = { title, artist, date -> vm.setDetails(dialog.recording, title, artist, date); onDone() },
         )
+        is RecordingDialog.ShareName -> {
+            val context = LocalContext.current
+            val title = dialog.recording.title.ifBlank { stringResource(R.string.recordings_untitled) }
+            TextInputDialog(
+                title = stringResource(R.string.share_name_title),
+                label = stringResource(R.string.share_name_hint),
+                confirmText = stringResource(R.string.share_send),
+                onDismiss = onDone,
+                onConfirm = { name, _ ->
+                    vm.shareRecording(dialog.recording, name) { context.shareFile(it, "application/zip", title) }
+                    onDone()
+                },
+            )
+        }
         is RecordingDialog.Delete -> ConfirmDialog(
             title = stringResource(R.string.recordings_delete_title),
             message = stringResource(R.string.recordings_delete_message, dialog.name),
@@ -185,9 +215,12 @@ private fun RecordingDialogs(vm: RecordingsViewModel, dialog: RecordingDialog?, 
 private fun details(entry: VoiceEntry): String {
     val take = entry.take
     val what = if (take != null) {
-        listOf(take.name, stringResource(if (take.withBase) R.string.recordings_take_over_song else R.string.recordings_take_voice_only))
+        listOf(take.label, stringResource(if (take.withBase) R.string.recordings_take_over_song else R.string.recordings_take_voice_only))
     } else {
-        listOf(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(entry.date)))
+        listOfNotNull(
+            DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(entry.date)),
+            entry.recording?.sharedBy?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.share_from, it) },
+        )
     }
     return (what + listOf(formatTime(entry.durationMs), formatSize(entry.sizeBytes), entry.file.extension.uppercase()))
         .joinToString(" · ")

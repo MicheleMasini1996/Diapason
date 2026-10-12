@@ -118,6 +118,7 @@ private const val SEPARATION_MB_PER_MINUTE = 12
 private sealed interface SongDialog {
     data object EditInfo : SongDialog
     data object Trim : SongDialog
+    data object Share : SongDialog
     data class TrimTake(val take: Take) : SongDialog
     data object Delete : SongDialog
     data class SaveLoop(val range: LoopRange) : SongDialog
@@ -155,7 +156,7 @@ fun SongScreen(vm: LibraryViewModel, song: Song, onBack: () -> Unit) {
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (takeState.isRecording) vm.takes.stopRecording() }
 
     Column(Modifier.fillMaxSize()) {
-        SongTopBar(song, onBack, onEdit = { dialog = SongDialog.EditInfo }, onTrim = { dialog = SongDialog.Trim }, onDelete = { dialog = SongDialog.Delete })
+        SongTopBar(song, onBack, onEdit = { dialog = SongDialog.EditInfo }, onTrim = { dialog = SongDialog.Trim }, onShare = { dialog = SongDialog.Share }, onDelete = { dialog = SongDialog.Delete })
 
         Column(
             Modifier
@@ -265,6 +266,7 @@ fun SongScreen(vm: LibraryViewModel, song: Song, onBack: () -> Unit) {
             onDismiss = { dialog = null },
             onSave = { t, a, d -> vm.editSongInfo(song, t.ifBlank { song.title }, a, d); dialog = null },
         )
+        SongDialog.Share -> ShareSongDialog(vm, song, onDismiss = { dialog = null })
         SongDialog.Trim -> TrimDialog(
             title = stringResource(R.string.trim_title_song),
             peaks = peaks,
@@ -320,7 +322,7 @@ fun SongScreen(vm: LibraryViewModel, song: Song, onBack: () -> Unit) {
         )
         is SongDialog.DeleteTake -> ConfirmDialog(
             title = stringResource(R.string.song_delete_take_title),
-            message = stringResource(R.string.song_delete_take_message, d.take.name),
+            message = stringResource(R.string.song_delete_take_message, d.take.label),
             onDismiss = { dialog = null },
             onConfirm = { vm.deleteTake(song, d.take.id); dialog = null },
         )
@@ -548,7 +550,7 @@ private fun StemSlider(label: String, value: Float, onChange: (Float) -> Unit) {
 }
 
 @Composable
-private fun SongTopBar(song: Song, onBack: () -> Unit, onEdit: () -> Unit, onTrim: () -> Unit, onDelete: () -> Unit) {
+private fun SongTopBar(song: Song, onBack: () -> Unit, onEdit: () -> Unit, onTrim: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -578,6 +580,7 @@ private fun SongTopBar(song: Song, onBack: () -> Unit, onEdit: () -> Unit, onTri
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.song_menu_edit)) }, onClick = { menu = false; onEdit() })
                 DropdownMenuItem(text = { Text(stringResource(R.string.trim_menu)) }, onClick = { menu = false; onTrim() })
+                DropdownMenuItem(text = { Text(stringResource(R.string.share_menu)) }, onClick = { menu = false; onShare() })
                 DropdownMenuItem(text = { Text(stringResource(R.string.song_menu_delete)) }, onClick = { menu = false; onDelete() })
             }
         }
@@ -782,7 +785,7 @@ private fun TakesTab(
                 onSync = { delta -> vm.adjustTakeSync(song, take.id, delta) },
                 onRename = { onRename(take) },
                 onTrim = { onTrim(take) },
-                onShare = { scope.launch { context.shareAudioFile(vm.repository.takeFile(take), "${song.title} - ${take.name}") } },
+                onShare = { scope.launch { context.shareAudioFile(vm.repository.takeFile(take), "${song.title} - ${take.label}") } },
                 onDelete = { onDelete(take) },
             )
         }
@@ -874,7 +877,7 @@ private fun TakeRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(take.name, fontWeight = FontWeight.Medium)
+                        Text(take.label, fontWeight = FontWeight.Medium)
                         scoreLabel(take.score)?.let { ScorePill(it) }
                     }
                     val locale = LocalConfiguration.current.locales[0]

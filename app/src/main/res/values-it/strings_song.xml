@@ -52,7 +52,7 @@
     <string name="song_loops_empty">Nessun loop salvato. Imposta A e B, poi premi il dischetto per salvare il passaggio con un nome (es. \"Ritornello\").</string>
     <string name="song_loop_options">Opzioni loop</string>
     <string name="song_rename">Rinomina</string>
-    <string name="song_share">Condividi</string>
+    <string name="song_share">Condividi l\'audio</string>
     <string name="song_delete">Elimina</string>
 
     <!-- Takes -->
