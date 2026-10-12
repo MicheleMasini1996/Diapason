@@ -26,7 +26,7 @@ class FlacEncoder(
     private val bitsPerSample: Int = 24,
 ) : AudioFileWriter {
     init {
-        require(channels in 1..2) { "mono or stereo only" }
+        require(channels in 1..8) { "FLAC supports 1 to 8 channels" }
         require(bitsPerSample == 16 || bitsPerSample == 24)
         require(sampleRate in 1..655_350)
     }
@@ -102,6 +102,14 @@ class FlacEncoder(
         val w = writer
         w.reset()
 
+        if (channels > 2) {
+            // Multichannel (e.g. separated stems): every channel coded on its own.
+            writeFrameHeader(w, n, channels - 1)
+            for (c in 0 until channels) writeSubframe(w, pending[c], n, bitsPerSample)
+            finishFrame(w, n)
+            return
+        }
+
         // Choose the stereo decorrelation that compresses best.
         var assignment = channels - 1 // independent
         var ch0: IntArray = pending[0]
@@ -130,6 +138,10 @@ class FlacEncoder(
         writeFrameHeader(w, n, assignment)
         writeSubframe(w, ch0, n, bps0)
         if (ch1 != null) writeSubframe(w, ch1, n, bps1)
+        finishFrame(w, n)
+    }
+
+    private fun finishFrame(w: BitWriter, n: Int) {
         w.alignToByte()
         val crc16 = Crc.crc16(w.bytes, w.byteLength())
         w.write(crc16.toLong(), 16)

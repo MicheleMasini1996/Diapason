@@ -91,6 +91,17 @@ class FlacEncoderTest {
     }
 
     @Test
+    fun fourChannelStems16Bit() {
+        val random = Random(4)
+        val samples = FloatArray((44_100 * 2 + 5) * 4) { i ->
+            val c = i % 4
+            val t = i / 4
+            (if (c < 2) 0.3 * sin(t * 0.03 + c) else 0.05 * random.nextGaussian()).toFloat()
+        }
+        roundTrip(samples, 44_100, 4, 16)
+    }
+
+    @Test
     fun longRecordingUsesMultiByteFrameNumbers() {
         // More than 2048 frames: frame numbers need 3 bytes in the header.
         val random = Random(3)

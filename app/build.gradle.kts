@@ -81,6 +81,8 @@ dependencies {
     implementation(libs.media3.session)
     implementation(libs.media3.ffmpeg.decoder)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.onnxruntime.android)
+    implementation(project(":separation"))
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 
