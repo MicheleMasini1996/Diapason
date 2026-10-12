@@ -37,8 +37,9 @@ private val colors = darkColorScheme(
     onPrimaryContainer = Color(0xFFDDE1FF),
     secondary = Palette.Accent,
     onSecondary = Palette.OnPrimary,
-    secondaryContainer = Color(0xFF1D3B33),
-    onSecondaryContainer = Color(0xFFBDF2DA),
+    // Neutral, so slider tracks stay calm; selected chips still get the mint text.
+    secondaryContainer = Color(0xFF263045),
+    onSecondaryContainer = Palette.Accent,
     background = Palette.Background,
     onBackground = Palette.Text,
     surface = Palette.Background,

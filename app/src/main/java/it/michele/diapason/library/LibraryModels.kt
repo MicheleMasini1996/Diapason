@@ -1,0 +1,84 @@
+package it.michele.diapason.library
+
+import kotlinx.serialization.Serializable
+import kotlin.math.pow
+
+/** Everything the user organises: songs and folders. Saved as one JSON file. */
+@Serializable
+data class Library(
+    val songs: List<Song> = emptyList(),
+    val folders: List<Folder> = emptyList(),
+) {
+    fun song(id: String?): Song? = songs.firstOrNull { it.id == id }
+}
+
+/** A practice track. Its audio file is a private copy inside the app. */
+@Serializable
+data class Song(
+    val id: String,
+    val title: String,
+    val artist: String = "",
+    /** File name inside the library audio folder. */
+    val fileName: String,
+    /** Name of the file the user imported, shown when there is no title. */
+    val originalName: String = "",
+    val durationMs: Long = 0,
+    val addedAt: Long,
+    val lastPlayedAt: Long = 0,
+    val lastPositionMs: Long = 0,
+    /** Total time spent playing this song, in seconds. */
+    val practiceSeconds: Long = 0,
+    /** Preferred settings, re-applied when the song is opened. */
+    val speed: Double = 1.0,
+    val semitones: Int = 0,
+    val cents: Int = 0,
+    val notes: String = "",
+    val loops: List<SavedLoop> = emptyList(),
+    val takes: List<Take> = emptyList(),
+) {
+    val pitchScale: Double get() = pitchScale(semitones, cents)
+}
+
+/** A named section to repeat, e.g. "Ritornello". */
+@Serializable
+data class SavedLoop(
+    val id: String,
+    val name: String,
+    val startMs: Long,
+    val endMs: Long,
+)
+
+/** A recording of the user, optionally made while the song was playing. */
+@Serializable
+data class Take(
+    val id: String,
+    val name: String,
+    val fileName: String,
+    val createdAt: Long,
+    val durationMs: Long = 0,
+    /** True when the song played during the recording: the take can be heard over it again. */
+    val withBase: Boolean = false,
+    /** Where the song was when the recording started. */
+    val songPositionMs: Long = 0,
+    /** Song speed and transposition used while recording. */
+    val speed: Double = 1.0,
+    val semitones: Int = 0,
+    val cents: Int = 0,
+    /** How much of the take start to skip so the voice lines up with the song (audio latency). */
+    val syncOffsetMs: Long = DEFAULT_SYNC_OFFSET_MS,
+) {
+    companion object {
+        /** Typical microphone + headphone delay on Android phones with wired headphones. */
+        const val DEFAULT_SYNC_OFFSET_MS = 150L
+    }
+}
+
+/** A folder of songs. Its order is kept, so it also works as a setlist (scaletta). */
+@Serializable
+data class Folder(
+    val id: String,
+    val name: String,
+    val songIds: List<String> = emptyList(),
+)
+
+fun pitchScale(semitones: Int, cents: Int): Double = 2.0.pow((semitones + cents / 100.0) / 12.0)

@@ -51,7 +51,7 @@
         </activity>
 
         <service
-            android:name=".audio.player.PlaybackService" tools:ignore="MissingClass"
+            android:name=".audio.player.PlaybackService"
             android:exported="true"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>

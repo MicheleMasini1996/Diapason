@@ -1,0 +1,636 @@
+package it.michele.diapason.ui.library
+
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Headphones
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.michele.diapason.audio.player.LoopRange
+import it.michele.diapason.audio.recorder.TakeState
+import it.michele.diapason.library.SavedLoop
+import it.michele.diapason.library.Song
+import it.michele.diapason.library.Take
+import it.michele.diapason.ui.components.ConfirmDialog
+import it.michele.diapason.ui.components.TextInputDialog
+import it.michele.diapason.ui.components.formatTime
+import it.michele.diapason.ui.components.formatTimePrecise
+import it.michele.diapason.ui.components.hasMicPermission
+import it.michele.diapason.ui.theme.Palette
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
+import androidx.compose.runtime.snapshotFlow
+import kotlin.math.roundToInt
+
+private sealed interface SongDialog {
+    data object EditInfo : SongDialog
+    data object Delete : SongDialog
+    data class SaveLoop(val range: LoopRange) : SongDialog
+    data class RenameLoop(val loop: SavedLoop) : SongDialog
+    data class RenameTake(val take: Take) : SongDialog
+    data class DeleteTake(val take: Take) : SongDialog
+}
+
+/** The practice page of one song: player, speed/pitch, loops, recordings and notes. */
+@Composable
+fun SongScreen(vm: LibraryViewModel, song: Song, onBack: () -> Unit) {
+    val player by vm.engine.state.collectAsStateWithLifecycle()
+    val takeState by vm.takes.state.collectAsStateWithLifecycle()
+    var dialog by remember { mutableStateOf<SongDialog?>(null) }
+    var tab by rememberSaveable { mutableStateOf(0) }
+
+    LaunchedEffect(song.id) { vm.engine.open(song) }
+
+    // Poll the play position ~30 times a second while the page is visible.
+    val position by produceState(0L, song.id) {
+        while (true) {
+            value = vm.engine.positionMs
+            delay(33)
+        }
+    }
+    val peaks by produceState<FloatArray?>(null, song.id) { value = vm.waveform(song) }
+    val duration = player.durationMs.takeIf { it > 0 } ?: song.durationMs
+
+    // Android stops the microphone for apps in the background: end the take cleanly instead.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (takeState.isRecording) vm.takes.stopRecording() }
+
+    Column(Modifier.fillMaxSize()) {
+        SongTopBar(song, onBack, onEdit = { dialog = SongDialog.EditInfo }, onDelete = { dialog = SongDialog.Delete })
+
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+        ) {
+            player.error?.let { error ->
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp)
+                        .clickable { vm.engine.consumeError() },
+                ) { Text(error, modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer) }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            WaveformBar(
+                peaks = peaks,
+                positionMs = position,
+                durationMs = duration,
+                loopA = player.loopA,
+                loopB = player.loopB,
+                loopActive = player.loop != null,
+                onSeek = vm.engine::seekTo,
+            )
+            TimeRow(position, duration)
+            Spacer(Modifier.height(8.dp))
+            TransportRow(
+                state = player,
+                onToggle = vm.engine::togglePlay,
+                onBack = { vm.engine.seekBy(-5_000) },
+                onForward = { vm.engine.seekBy(5_000) },
+                onA = { vm.engine.setLoopA() },
+                onB = { vm.engine.setLoopB() },
+            )
+            LoopStatus(
+                a = player.loopA,
+                b = player.loopB,
+                enabled = player.loopEnabled,
+                onToggle = vm.engine::setLoopEnabled,
+                onClear = vm.engine::clearLoop,
+                onSave = { range -> dialog = SongDialog.SaveLoop(range) },
+            )
+
+            Spacer(Modifier.height(12.dp))
+            SpeedCard(player.speed, vm.engine::setSpeed)
+            Spacer(Modifier.height(12.dp))
+            PitchCard(player.semitones, player.cents, vm.engine::setPitch)
+
+            Spacer(Modifier.height(12.dp))
+            PrimaryTabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background) {
+                Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Loop (${song.loops.size})") })
+                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Registra (${song.takes.size})") })
+                Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Note") })
+            }
+            Spacer(Modifier.height(8.dp))
+            when (tab) {
+                0 -> LoopsTab(
+                    song = song,
+                    activeLoop = player.loop,
+                    onPlay = { vm.engine.setLoop(LoopRange(it.startMs, it.endMs)); vm.engine.play() },
+                    onRename = { dialog = SongDialog.RenameLoop(it) },
+                    onDelete = { vm.deleteLoop(song, it) },
+                )
+                1 -> TakesTab(
+                    vm = vm,
+                    song = song,
+                    takeState = takeState,
+                    onRename = { dialog = SongDialog.RenameTake(it) },
+                    onDelete = { dialog = SongDialog.DeleteTake(it) },
+                )
+                2 -> NotesTab(song = song, onSave = { vm.saveNotes(song, it) })
+            }
+            Spacer(Modifier.height(32.dp))
+        }
+    }
+
+    when (val d = dialog) {
+        null -> Unit
+        SongDialog.EditInfo -> TextInputDialog(
+            title = "Modifica brano",
+            label = "Titolo",
+            initial = song.title,
+            secondLabel = "Artista",
+            secondInitial = song.artist,
+            onDismiss = { dialog = null },
+            onConfirm = { t, a -> vm.editSongInfo(song, t, a); dialog = null },
+        )
+        SongDialog.Delete -> ConfirmDialog(
+            title = "Eliminare il brano?",
+            message = "\"${song.title}\" verrà tolto dalla libreria insieme a loop, note e registrazioni.",
+            onDismiss = { dialog = null },
+            onConfirm = { dialog = null; vm.deleteSong(song) },
+        )
+        is SongDialog.SaveLoop -> TextInputDialog(
+            title = "Salva loop",
+            label = "Nome (es. Ritornello)",
+            initial = "Loop ${song.loops.size + 1}",
+            onDismiss = { dialog = null },
+            onConfirm = { name, _ -> vm.saveLoop(song, name, d.range); dialog = null; tab = 0 },
+        )
+        is SongDialog.RenameLoop -> TextInputDialog(
+            title = "Rinomina loop",
+            label = "Nome",
+            initial = d.loop.name,
+            onDismiss = { dialog = null },
+            onConfirm = { name, _ -> vm.renameLoop(song, d.loop, name); dialog = null },
+        )
+        is SongDialog.RenameTake -> TextInputDialog(
+            title = "Rinomina registrazione",
+            label = "Nome",
+            initial = d.take.name,
+            onDismiss = { dialog = null },
+            onConfirm = { name, _ -> vm.renameTake(song, d.take.id, name); dialog = null },
+        )
+        is SongDialog.DeleteTake -> ConfirmDialog(
+            title = "Eliminare la registrazione?",
+            message = "\"${d.take.name}\" verrà eliminata definitivamente.",
+            onDismiss = { dialog = null },
+            onConfirm = { vm.deleteTake(song, d.take.id); dialog = null },
+        )
+    }
+}
+
+@Composable
+private fun SongTopBar(song: Song, onBack: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+    ) {
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Torna alla libreria") }
+        Column(
+            Modifier
+                .weight(1f)
+                .clickable(onClick = onEdit),
+        ) {
+            Text(song.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (song.artist.isNotBlank()) {
+                Text(
+                    song.artist,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Box {
+            IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "Opzioni") }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("Modifica titolo e artista") }, onClick = { menu = false; onEdit() })
+                DropdownMenuItem(text = { Text("Elimina brano") }, onClick = { menu = false; onDelete() })
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoopStatus(
+    a: Long?,
+    b: Long?,
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+    onClear: () -> Unit,
+    onSave: (LoopRange) -> Unit,
+) {
+    if (a == null && b == null) {
+        Text(
+            "Premi A all'inizio e B alla fine del passaggio da ripetere.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        return
+    }
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp, end = 4.dp)) {
+            Icon(Icons.Outlined.Repeat, contentDescription = null, tint = if (enabled) Palette.Accent else Palette.TextDim)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "${a?.let(::formatTimePrecise) ?: "—"}  →  ${b?.let(::formatTimePrecise) ?: "premi B"}",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+            if (a != null && b != null) {
+                Switch(checked = enabled, onCheckedChange = onToggle)
+                IconButton(onClick = { onSave(LoopRange(a, b)) }) { Icon(Icons.Outlined.Save, contentDescription = "Salva loop") }
+            }
+            TextButton(onClick = onClear) { Text("Togli") }
+        }
+    }
+}
+
+@Composable
+private fun LoopsTab(
+    song: Song,
+    activeLoop: LoopRange?,
+    onPlay: (SavedLoop) -> Unit,
+    onRename: (SavedLoop) -> Unit,
+    onDelete: (SavedLoop) -> Unit,
+) {
+    if (song.loops.isEmpty()) {
+        EmptyHint("Nessun loop salvato. Imposta A e B, poi premi il dischetto per salvare il passaggio con un nome (es. \"Ritornello\").")
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        song.loops.forEach { loop ->
+            val active = activeLoop?.startMs == loop.startMs && activeLoop.endMs == loop.endMs
+            var menu by remember { mutableStateOf(false) }
+            Surface(
+                color = if (active) Palette.Accent.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onPlay(loop) },
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 14.dp)) {
+                    Icon(Icons.Outlined.Repeat, null, tint = if (active) Palette.Accent else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(loop.name, fontWeight = FontWeight.Medium)
+                        Text(
+                            "${formatTimePrecise(loop.startMs)} → ${formatTimePrecise(loop.endMs)}  ·  ${formatTime(loop.endMs - loop.startMs)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Box {
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "Opzioni loop") }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(text = { Text("Rinomina") }, onClick = { menu = false; onRename(loop) })
+                            DropdownMenuItem(text = { Text("Elimina") }, onClick = { menu = false; onDelete(loop) })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TakesTab(
+    vm: LibraryViewModel,
+    song: Song,
+    takeState: TakeState,
+    onRename: (Take) -> Unit,
+    onDelete: (Take) -> Unit,
+) {
+    val context = LocalContext.current
+    var withBase by rememberSaveable { mutableStateOf(true) }
+    var micDenied by remember { mutableStateOf(false) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        micDenied = !granted
+        if (granted) vm.takes.startRecording(song, withBase)
+    }
+    val recordingHere = takeState.recordingSongId == song.id
+
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RecordButton(
+                    recording = recordingHere,
+                    onClick = {
+                        when {
+                            recordingHere -> vm.takes.stopRecording()
+                            context.hasMicPermission() -> vm.takes.startRecording(song, withBase)
+                            else -> permission.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    },
+                )
+                Spacer(Modifier.width(16.dp))
+                if (recordingHere) {
+                    RecordingInfo(vm, takeState)
+                } else {
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Suona la base mentre registro", modifier = Modifier.weight(1f))
+                            Switch(checked = withBase, onCheckedChange = { withBase = it })
+                        }
+                        Text(
+                            if (withBase) "Usa le cuffie: così il microfono sente solo la tua voce." else "Registra solo la tua voce.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            if (micDenied) {
+                Text(
+                    "Serve il permesso del microfono per registrare.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
+    }
+
+    Spacer(Modifier.height(8.dp))
+    if (song.takes.isEmpty()) {
+        EmptyHint("Nessuna registrazione. Registrati mentre canti o suoni, poi riascoltati da solo o sopra la base.")
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        song.takes.sortedByDescending { it.createdAt }.forEach { take ->
+            TakeRow(
+                take = take,
+                playing = takeState.playingTakeId == take.id,
+                playingWithBase = takeState.playingTakeId == take.id && takeState.playingWithBase,
+                onPlay = { base -> vm.takes.play(song, take, base) },
+                onStop = vm.takes::stopPlayback,
+                onSync = { delta -> vm.adjustTakeSync(song, take.id, delta) },
+                onRename = { onRename(take) },
+                onDelete = { onDelete(take) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun RecordButton(recording: Boolean, onClick: () -> Unit) {
+    val pulse by animateFloatAsState(if (recording) 1f else 0f, label = "rec")
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(64.dp)
+            .background(Palette.Bad.copy(alpha = 0.15f + 0.15f * pulse), CircleShape)
+            .clickable(onClick = onClick),
+    ) {
+        Icon(
+            if (recording) Icons.Filled.Stop else Icons.Filled.FiberManualRecord,
+            contentDescription = if (recording) "Ferma registrazione" else "Registra",
+            tint = Palette.Bad,
+            modifier = Modifier.size(36.dp),
+        )
+    }
+}
+
+@Composable
+private fun RecordingInfo(vm: LibraryViewModel, state: TakeState) {
+    val elapsed by produceState(0L, state.recordingStartedAt) {
+        while (true) {
+            value = android.os.SystemClock.elapsedRealtime() - state.recordingStartedAt
+            delay(100)
+        }
+    }
+    val level by produceState(0f) {
+        var smooth = 0f
+        while (true) {
+            // getMaxAmplitude returns the peak since the last call; smooth it so the meter is readable.
+            smooth = maxOf(vm.takes.level(), smooth * 0.85f)
+            value = smooth
+            delay(50)
+        }
+    }
+    Column {
+        Text("Registrazione… ${formatTime(elapsed)}", fontWeight = FontWeight.Medium, color = Palette.Bad)
+        Spacer(Modifier.height(6.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(4.dp)),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth(level.coerceIn(0f, 1f))
+                    .height(8.dp)
+                    .background(if (level > 0.9f) Palette.Bad else Palette.Good, RoundedCornerShape(4.dp)),
+            )
+        }
+        Text(
+            if (state.recordingWithBase) "con la base" else "solo voce",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun TakeRow(
+    take: Take,
+    playing: Boolean,
+    playingWithBase: Boolean,
+    onPlay: (withBase: Boolean) -> Unit,
+    onStop: () -> Unit,
+    onSync: (Long) -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    Surface(
+        color = if (playing) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(take.name, fontWeight = FontWeight.Medium)
+                    val date = java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.ITALIAN).format(java.util.Date(take.createdAt))
+                    Text(
+                        buildString {
+                            append("$date · ${formatTime(take.durationMs)}")
+                            if (take.withBase) append(" · base ${(take.speed * 100).roundToInt()}%")
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Box {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "Opzioni registrazione") }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Outlined.Edit, null) },
+                            text = { Text("Rinomina") },
+                            onClick = { menu = false; onRename() },
+                        )
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Outlined.Delete, null) },
+                            text = { Text("Elimina") },
+                            onClick = { menu = false; onDelete() },
+                        )
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (playing) {
+                    FilledTonalButton(onClick = onStop) {
+                        Icon(Icons.Filled.Stop, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Ferma")
+                    }
+                } else {
+                    AssistChip(
+                        onClick = { onPlay(false) },
+                        label = { Text("Ascolta") },
+                        leadingIcon = { Icon(Icons.Outlined.PlayArrow, null) },
+                    )
+                    if (take.withBase) {
+                        AssistChip(
+                            onClick = { onPlay(true) },
+                            label = { Text("Con la base") },
+                            leadingIcon = { Icon(Icons.Outlined.Headphones, null) },
+                        )
+                    }
+                }
+            }
+            if (playingWithBase) {
+                // Bluetooth headphones add delay: let the user line the voice up with the base by ear.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Sincronia voce: ${take.syncOffsetMs} ms",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { onSync(+25) }) { Text("Voce prima") }
+                    TextButton(onClick = { onSync(-25) }) { Text("Voce dopo") }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(FlowPreview::class)
+@Composable
+private fun NotesTab(song: Song, onSave: (String) -> Unit) {
+    var text by rememberSaveable(song.id) { mutableStateOf(song.notes) }
+    // Save automatically shortly after the user stops typing.
+    LaunchedEffect(song.id) {
+        snapshotFlow { text }.drop(1).debounce(700).collect { onSave(it) }
+    }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { text = it },
+        placeholder = { Text("Appunti, accordi, testo della canzone…") },
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 220.dp),
+    )
+    Text(
+        "Le note si salvano da sole.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp),
+    )
+}
+
+@Composable
+private fun EmptyHint(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 16.dp, horizontal = 8.dp),
+    )
+}

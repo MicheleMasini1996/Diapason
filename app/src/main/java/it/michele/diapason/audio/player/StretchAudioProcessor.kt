@@ -11,6 +11,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.min
+import kotlin.math.roundToLong
 
 /**
  * ExoPlayer audio processor that changes speed and pitch independently, using Rubber Band.
@@ -61,6 +62,10 @@ class StretchAudioProcessor : AudioProcessor {
 
     private var inputFrames = 0L
     private var outputFrames = 0L
+
+    // Rubber Band keeps "ringing" after its last input; we stop exactly at the expected length.
+    private var expectedStretchOutput = 0.0
+    private var stretchOutput = 0L
     private val positionMap = PositionMap()
 
     override fun configure(inputAudioFormat: AudioFormat): AudioFormat {
@@ -163,6 +168,8 @@ class StretchAudioProcessor : AudioProcessor {
     private fun startStretcher() {
         stretcherFinished = false
         emptyAfterFinal = 0
+        expectedStretchOutput = 0.0
+        stretchOutput = 0
         val finer = highQuality
         if (handle == 0L || handleRate != format.sampleRate ||
             handleChannels != format.channelCount || handleFiner != finer
@@ -252,11 +259,13 @@ class StretchAudioProcessor : AudioProcessor {
         }
         input.position(input.position() + bytes)
         inputFrames += frames
+        expectedStretchOutput += frames / appliedSpeed
     }
 
     /** Moves stretcher output into [stage]. */
     private fun drainStretcher(untilFinished: Boolean) {
         val bytesPerFrame = format.bytesPerFrame
+        val finalising = untilFinished || inputEnded
         while (true) {
             val available = RubberBandNative.available(handle)
             if (available < 0) {
@@ -264,19 +273,26 @@ class StretchAudioProcessor : AudioProcessor {
                 return
             }
             if (available == 0) {
-                if (inputEnded || untilFinished) {
-                    // After the final block the stretcher should report -1; guard against stalls.
-                    if (++emptyAfterFinal > 3) stretcherFinished = true
-                }
+                // After the final block the stretcher should report -1; guard against stalls.
+                if (finalising && ++emptyAfterFinal > 3) stretcherFinished = true
                 return
             }
             emptyAfterFinal = 0
-            ensureStageCapacity(available * bytesPerFrame)
-            val got = RubberBandNative.retrieve(handle, stage, stage.position(), available)
+            var wanted = available
+            if (finalising) {
+                val remaining = expectedStretchOutput.roundToLong() - stretchOutput
+                if (remaining <= 0) {
+                    stretcherFinished = true
+                    return
+                }
+                wanted = min(wanted.toLong(), remaining).toInt()
+            }
+            ensureStageCapacity(wanted * bytesPerFrame)
+            val got = RubberBandNative.retrieve(handle, stage, stage.position(), wanted)
             stage.position(stage.position() + got * bytesPerFrame)
             outputFrames += got
-            if (got == 0) return
-            if (!untilFinished && !inputEnded) return
+            stretchOutput += got
+            if (got == 0 || !finalising) return
         }
     }
 

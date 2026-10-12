@@ -1,0 +1,240 @@
+package it.michele.diapason.library
+
+import android.content.Context
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.util.Log
+import android.webkit.MimeTypeMap
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.util.UUID
+
+/**
+ * Stores the library: a JSON index plus private copies of the audio files and recordings.
+ *
+ * Layout inside the app's private storage:
+ *   library/library.json   the index (songs, folders, loops, takes)
+ *   library/audio/         imported songs
+ *   library/takes/         the user's recordings
+ *   library/waveforms/     cached waveform pictures of songs
+ */
+class LibraryRepository private constructor(context: Context) {
+
+    private val appContext = context.applicationContext
+    private val root = File(appContext.filesDir, "library")
+    val audioDir = File(root, "audio")
+    val takesDir = File(root, "takes")
+    val waveformDir = File(root, "waveforms")
+    private val indexFile = File(root, "library.json")
+
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
+    private val mutex = Mutex()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val _library = MutableStateFlow(Library())
+    val library: StateFlow<Library> = _library.asStateFlow()
+
+    private val _loaded = MutableStateFlow(false)
+    val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
+
+    init {
+        listOf(audioDir, takesDir, waveformDir).forEach { it.mkdirs() }
+        scope.launch {
+            mutex.withLock {
+                _library.value = readIndex()
+                _loaded.value = true
+            }
+        }
+    }
+
+    fun songFile(song: Song) = File(audioDir, song.fileName)
+    fun takeFile(take: Take) = File(takesDir, take.fileName)
+
+    /** Applies [transform] to the library and saves it. All changes go through here. */
+    suspend fun edit(transform: (Library) -> Library) {
+        mutex.withLock {
+            val updated = transform(_library.value)
+            if (updated == _library.value) return
+            _library.value = updated
+            withContext(Dispatchers.IO) { writeIndex(updated) }
+        }
+    }
+
+    suspend fun updateSong(id: String, transform: (Song) -> Song) = edit { lib ->
+        lib.copy(songs = lib.songs.map { if (it.id == id) transform(it) else it })
+    }
+
+    /** Fire-and-forget variant, for callers without a coroutine (e.g. player callbacks). */
+    fun updateSongAsync(id: String, transform: (Song) -> Song) {
+        scope.launch { updateSong(id, transform) }
+    }
+
+    /**
+     * Copies the audio at [uri] into the library and returns the new song, or null if the file
+     * could not be read. Title, artist and duration come from the file tags when present.
+     */
+    suspend fun importAudio(uri: Uri, folderId: String? = null): Song? = withContext(Dispatchers.IO) {
+        val resolver = appContext.contentResolver
+        val displayName = queryDisplayName(uri) ?: uri.lastPathSegment ?: "Brano"
+        val extension = displayName.substringAfterLast('.', "").lowercase().takeIf { it.length in 1..5 }
+            ?: MimeTypeMap.getSingleton().getExtensionFromMimeType(resolver.getType(uri))
+            ?: "audio"
+        val id = UUID.randomUUID().toString()
+        val target = File(audioDir, "$id.$extension")
+        try {
+            resolver.openInputStream(uri)?.use { input ->
+                target.outputStream().use { input.copyTo(it, bufferSize = 256 * 1024) }
+            } ?: return@withContext null
+        } catch (e: Exception) {
+            Log.w(TAG, "Import failed for $uri", e)
+            target.delete()
+            return@withContext null
+        }
+
+        val tags = readTags(target)
+        val song = Song(
+            id = id,
+            title = tags.title ?: displayName.substringBeforeLast('.').ifBlank { displayName },
+            artist = tags.artist.orEmpty(),
+            fileName = target.name,
+            originalName = displayName,
+            durationMs = tags.durationMs,
+            addedAt = System.currentTimeMillis(),
+        )
+        edit { lib ->
+            val folders = if (folderId == null) lib.folders else lib.folders.map {
+                if (it.id == folderId) it.copy(songIds = it.songIds + id) else it
+            }
+            lib.copy(songs = lib.songs + song, folders = folders)
+        }
+        song
+    }
+
+    suspend fun deleteSong(id: String) {
+        val song = _library.value.song(id) ?: return
+        edit { lib ->
+            lib.copy(
+                songs = lib.songs.filterNot { it.id == id },
+                folders = lib.folders.map { f -> f.copy(songIds = f.songIds - id) },
+            )
+        }
+        withContext(Dispatchers.IO) {
+            songFile(song).delete()
+            File(waveformDir, "${song.id}.bin").delete()
+            song.takes.forEach { takeFile(it).delete() }
+        }
+    }
+
+    suspend fun deleteTake(songId: String, takeId: String) {
+        val take = _library.value.song(songId)?.takes?.firstOrNull { it.id == takeId } ?: return
+        updateSong(songId) { s -> s.copy(takes = s.takes.filterNot { it.id == takeId }) }
+        withContext(Dispatchers.IO) { takeFile(take).delete() }
+    }
+
+    // --- folders ---
+
+    suspend fun createFolder(name: String): String {
+        val id = UUID.randomUUID().toString()
+        edit { it.copy(folders = it.folders + Folder(id, name.trim())) }
+        return id
+    }
+
+    suspend fun renameFolder(id: String, name: String) = editFolder(id) { it.copy(name = name.trim()) }
+
+    suspend fun deleteFolder(id: String) = edit { lib -> lib.copy(folders = lib.folders.filterNot { it.id == id }) }
+
+    suspend fun setSongInFolder(folderId: String, songId: String, inFolder: Boolean) = editFolder(folderId) { f ->
+        when {
+            inFolder && songId !in f.songIds -> f.copy(songIds = f.songIds + songId)
+            !inFolder -> f.copy(songIds = f.songIds - songId)
+            else -> f
+        }
+    }
+
+    /** Moves a song one place up (-1) or down (+1) inside a folder. */
+    suspend fun moveInFolder(folderId: String, songId: String, delta: Int) = editFolder(folderId) { f ->
+        val list = f.songIds.toMutableList()
+        val from = list.indexOf(songId)
+        val to = from + delta
+        if (from < 0 || to !in list.indices) return@editFolder f
+        list.removeAt(from)
+        list.add(to, songId)
+        f.copy(songIds = list)
+    }
+
+    private suspend fun editFolder(id: String, transform: (Folder) -> Folder) = edit { lib ->
+        lib.copy(folders = lib.folders.map { if (it.id == id) transform(it) else it })
+    }
+
+    // --- storage ---
+
+    private fun readIndex(): Library = try {
+        if (indexFile.exists()) json.decodeFromString(Library.serializer(), indexFile.readText()) else Library()
+    } catch (e: Exception) {
+        // Never lose the user's data silently: keep the unreadable file aside.
+        Log.e(TAG, "Library index unreadable, keeping a backup", e)
+        indexFile.copyTo(File(root, "library.broken.${System.currentTimeMillis()}.json"), overwrite = true)
+        Library()
+    }
+
+    private fun writeIndex(library: Library) {
+        // Write to a temporary file first, so a crash mid-write cannot corrupt the index.
+        val tmp = File(root, "library.json.tmp")
+        tmp.writeText(json.encodeToString(Library.serializer(), library))
+        if (!tmp.renameTo(indexFile)) {
+            indexFile.delete()
+            tmp.renameTo(indexFile)
+        }
+    }
+
+    private fun queryDisplayName(uri: Uri): String? = try {
+        appContext.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    } catch (e: Exception) {
+        null
+    } ?: uri.takeIf { it.scheme == "file" }?.lastPathSegment
+
+    private class Tags(val title: String?, val artist: String?, val durationMs: Long)
+
+    private fun readTags(file: File): Tags {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(file.absolutePath)
+            Tags(
+                title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() },
+                artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.takeIf { it.isNotBlank() },
+                durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0,
+            )
+        } catch (e: Exception) {
+            // Formats Android cannot read (e.g. APE, WMA) still play through FFmpeg.
+            Tags(null, null, 0)
+        } finally {
+            retriever.release()
+        }
+    }
+
+    companion object {
+        private const val TAG = "Library"
+
+        @Volatile private var instance: LibraryRepository? = null
+
+        fun get(context: Context): LibraryRepository =
+            instance ?: synchronized(this) {
+                instance ?: LibraryRepository(context).also { instance = it }
+            }
+
+        fun newId(): String = UUID.randomUUID().toString()
+    }
+}
