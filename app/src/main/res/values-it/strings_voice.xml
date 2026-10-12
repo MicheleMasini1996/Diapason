@@ -47,16 +47,13 @@
     <!-- Recordings list and player -->
     <string name="recordings_back">Indietro</string>
     <string name="recordings_options">Opzioni</string>
-    <string name="recordings_rename">Rinomina</string>
     <string name="recordings_share">Condividi</string>
     <string name="recordings_add_to_library">Aggiungi alla Libreria</string>
     <string name="recordings_delete">Elimina</string>
-    <string name="recordings_rename_title">Rinomina registrazione</string>
-    <string name="recordings_name">Nome</string>
     <string name="recordings_delete_title">Eliminare la registrazione?</string>
     <string name="recordings_delete_message">\"%1$s\" verrà eliminata definitivamente.</string>
     <string name="recordings_title">Le mie registrazioni</string>
-    <string name="recordings_empty">Nessuna registrazione. Torna indietro e premi il pulsante rosso per registrarti.</string>
+    <string name="recordings_empty">Nessuna registrazione. Torna indietro e premi il pulsante rosso per registrarti. Qui trovi anche quelle fatte sui brani della Libreria.</string>
     <string name="recordings_analysing">Analizzo le note…</string>
     <string name="recordings_no_notes">Nessuna nota trovata in questa registrazione.</string>
     <string name="recordings_back_5s">Indietro 5 secondi</string>
@@ -64,4 +61,20 @@
     <string name="recordings_play">Riproduci</string>
     <string name="recordings_pause">Pausa</string>
     <string name="recordings_added_to_library">\"%1$s\" è nella Libreria: puoi rallentarla e usare i loop.</string>
+    <string name="recordings_untitled">Senza titolo</string>
+    <string name="recordings_details">Titolo, artista, data</string>
+    <string name="recordings_details_title">Dettagli della registrazione</string>
+    <string name="recordings_what_did_you_sing">Cosa hai cantato?</string>
+    <string name="recordings_song_title">Titolo del brano</string>
+    <string name="recordings_artist">Artista</string>
+    <string name="recordings_date">Data: %1$s</string>
+    <string name="recordings_later">Più tardi</string>
+    <string name="recordings_open_in_song">Apri nella Libreria</string>
+    <string name="recordings_take_over_song">sopra la base</string>
+    <string name="recordings_take_voice_only">solo voce</string>
+    <plurals name="recordings_count">
+        <item quantity="one">%d registrazione</item>
+        <item quantity="many">%d registrazioni</item>
+        <item quantity="other">%d registrazioni</item>
+    </plurals>
 </resources>

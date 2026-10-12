@@ -113,11 +113,17 @@ data class SongDocument(
     val scrollSpeed: Float = 1f,
 )
 
-/** A recording made with the recorder screen. */
+/** A recording made in the Voice tab. */
 @Serializable
 data class Recording(
     val id: String,
-    val name: String,
+    /** Title of the song sung; empty until the user gives one. */
+    val title: String = "",
+    val artist: String = "",
+    /** When it was sung: the recording time, unless the user changed it. */
+    val date: Long = 0,
+    /** Free name from before titles existed; [migrated] moves it into [title]. */
+    val name: String = "",
     val fileName: String,
     val createdAt: Long,
     val durationMs: Long = 0,
@@ -132,6 +138,17 @@ data class Folder(
     val id: String,
     val name: String,
     val songIds: List<String> = emptyList(),
+)
+
+/** Brings a library saved by an older version up to date. */
+fun Library.migrated(): Library = copy(
+    recordings = recordings.map { r ->
+        r.copy(
+            title = r.title.ifEmpty { r.name },
+            name = "",
+            date = if (r.date > 0) r.date else r.createdAt,
+        )
+    },
 )
 
 fun pitchScale(semitones: Int, cents: Int): Double = 2.0.pow((semitones + cents / 100.0) / 12.0)

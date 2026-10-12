@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Forward5
 import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Replay5
 import androidx.compose.material3.CircularProgressIndicator
@@ -49,6 +50,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -62,7 +64,6 @@ import it.michele.diapason.library.Recording
 import it.michele.diapason.library.SongDocument
 import it.michele.diapason.ui.components.ConfirmDialog
 import it.michele.diapason.ui.components.NoteLanesGraph
-import it.michele.diapason.ui.components.TextInputDialog
 import it.michele.diapason.ui.components.TrackCurve
 import it.michele.diapason.ui.components.formatTime
 import it.michele.diapason.ui.components.rememberAppSettings
@@ -78,8 +79,8 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 private sealed interface RecordingDialog {
-    data class Rename(val recording: Recording) : RecordingDialog
-    data class Delete(val recording: Recording) : RecordingDialog
+    data class Details(val recording: Recording) : RecordingDialog
+    data class Delete(val entry: VoiceEntry, val name: String) : RecordingDialog
 }
 
 @Composable
@@ -118,25 +119,38 @@ private fun LyricsButton(documents: List<SongDocument>, onOpen: (SongDocument) -
     }
 }
 
+@Composable
+private fun titleOf(entry: VoiceEntry) = entry.title.ifBlank { stringResource(R.string.recordings_untitled) }
+
 /** Menu shared by the list rows and the player page. */
 @Composable
-private fun RecordingMenu(vm: RecordingsViewModel, recording: Recording, onDialog: (RecordingDialog) -> Unit) {
+private fun EntryMenu(vm: RecordingsViewModel, entry: VoiceEntry, onDialog: (RecordingDialog) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
+    val title = titleOf(entry)
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.recordings_options)) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.recordings_rename)) }, onClick = { open = false; onDialog(RecordingDialog.Rename(recording)) })
+            val recording = entry.recording
+            if (recording != null) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.recordings_details)) }, onClick = { open = false; onDialog(RecordingDialog.Details(recording)) })
+            } else {
+                DropdownMenuItem(text = { Text(stringResource(R.string.recordings_open_in_song)) }, onClick = { open = false; vm.openInLibrary(entry) })
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.recordings_share)) },
                 onClick = {
                     open = false
-                    scope.launch { context.shareAudioFile(vm.fileOf(recording), recording.name) }
+                    scope.launch { context.shareAudioFile(entry.file, title) }
                 },
             )
-            DropdownMenuItem(text = { Text(stringResource(R.string.recordings_add_to_library)) }, onClick = { open = false; vm.addToLibrary(recording) })
-            DropdownMenuItem(text = { Text(stringResource(R.string.recordings_delete)) }, onClick = { open = false; onDialog(RecordingDialog.Delete(recording)) })
+            if (recording != null) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.recordings_add_to_library)) }, onClick = { open = false; vm.addToLibrary(recording, title) })
+            }
+            // "Take 1 · Song" or "Song · 5 Oct 2026": clear about which one goes, among versions of a song.
+            val name = entry.take?.let { "${it.name} · $title" } ?: "$title · ${formatDay(entry.date)}"
+            DropdownMenuItem(text = { Text(stringResource(R.string.recordings_delete)) }, onClick = { open = false; onDialog(RecordingDialog.Delete(entry, name)) })
         }
     }
 }
@@ -145,38 +159,48 @@ private fun RecordingMenu(vm: RecordingsViewModel, recording: Recording, onDialo
 private fun RecordingDialogs(vm: RecordingsViewModel, dialog: RecordingDialog?, onDone: () -> Unit) {
     when (dialog) {
         null -> Unit
-        is RecordingDialog.Rename -> TextInputDialog(
-            title = stringResource(R.string.recordings_rename_title),
-            label = stringResource(R.string.recordings_name),
-            initial = dialog.recording.name,
+        is RecordingDialog.Details -> RecordingDetailsDialog(
+            recording = dialog.recording,
+            justRecorded = false,
+            suggestions = vm::suggestions,
             onDismiss = onDone,
-            onConfirm = { name, _ -> vm.rename(dialog.recording, name); onDone() },
+            onSave = { title, artist, date -> vm.setDetails(dialog.recording, title, artist, date); onDone() },
         )
         is RecordingDialog.Delete -> ConfirmDialog(
             title = stringResource(R.string.recordings_delete_title),
-            message = stringResource(R.string.recordings_delete_message, dialog.recording.name),
+            message = stringResource(R.string.recordings_delete_message, dialog.name),
             onDismiss = onDone,
-            onConfirm = { vm.delete(dialog.recording); onDone() },
+            onConfirm = { vm.delete(dialog.entry); onDone() },
         )
     }
 }
 
-@Composable
-private fun describe(recording: Recording): String = listOf(
-    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(recording.createdAt)),
-    formatTime(recording.durationMs),
-    formatSize(recording.sizeBytes),
-    recording.fileName.substringAfterLast('.').uppercase(),
-).joinToString(" · ")
+private fun formatDay(time: Long): String = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(time))
 
-/** All free recordings, newest first; tap one to hear it with its notes. */
+/** "Take 2 · over the song · 0:45 · 1.2 MB" or "14:02 · 0:45 · 1.2 MB · FLAC". */
+@Composable
+private fun details(entry: VoiceEntry): String {
+    val take = entry.take
+    val what = if (take != null) {
+        listOf(take.name, stringResource(if (take.withBase) R.string.recordings_take_over_song else R.string.recordings_take_voice_only))
+    } else {
+        listOf(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(entry.date)))
+    }
+    return (what + listOf(formatTime(entry.durationMs), formatSize(entry.sizeBytes), entry.file.extension.uppercase()))
+        .joinToString(" · ")
+}
+
+/**
+ * Everything sung, grouped by song: the same song recorded on different days sits together,
+ * newest first. Takes recorded on Library songs are included.
+ */
 @Composable
 fun RecordingsListPage(vm: RecordingsViewModel) {
-    val recordings by vm.recordings.collectAsStateWithLifecycle()
+    val groups by vm.groups.collectAsStateWithLifecycle()
     var dialog by remember { mutableStateOf<RecordingDialog?>(null) }
     Column(Modifier.fillMaxSize()) {
         PageHeader(stringResource(R.string.recordings_title), onBack = vm::showLive)
-        if (recordings.isEmpty()) {
+        if (groups.isEmpty()) {
             Text(
                 stringResource(R.string.recordings_empty),
                 style = MaterialTheme.typography.bodyMedium,
@@ -188,34 +212,10 @@ fun RecordingsListPage(vm: RecordingsViewModel) {
             )
         }
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-            items(recordings, key = { it.id }) { rec ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { vm.open(rec) }
-                        .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
-                    ) {
-                        Icon(Icons.Outlined.GraphicEq, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(rec.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            describe(rec),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    RecordingMenu(vm, rec) { dialog = it }
+            groups.forEach { group ->
+                item(key = "group:" + group.entries.first().id) { GroupHeader(group) }
+                items(group.entries, key = { it.id }) { entry ->
+                    EntryRow(entry, onOpen = { vm.open(entry) }) { EntryMenu(vm, entry) { dialog = it } }
                 }
             }
         }
@@ -223,11 +223,67 @@ fun RecordingsListPage(vm: RecordingsViewModel) {
     RecordingDialogs(vm, dialog) { dialog = null }
 }
 
+@Composable
+private fun GroupHeader(group: VoiceGroup) {
+    Column(Modifier.padding(start = 20.dp, end = 16.dp, top = 20.dp, bottom = 4.dp)) {
+        Text(
+            group.title.ifBlank { stringResource(R.string.recordings_untitled) },
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        val count = pluralStringResource(R.plurals.recordings_count, group.entries.size, group.entries.size)
+        Text(
+            listOf(group.artist, count).filter { it.isNotBlank() }.joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun EntryRow(entry: VoiceEntry, onOpen: () -> Unit, menu: @Composable () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen)
+            .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(40.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+        ) {
+            Icon(
+                if (entry.take != null) Icons.Outlined.LibraryMusic else Icons.Outlined.GraphicEq,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(formatDay(entry.date), fontWeight = FontWeight.Medium, maxLines = 1)
+            Text(
+                details(entry),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        menu()
+    }
+}
+
 /** One recording: playback with its notes scrolling past the playhead. */
 @Composable
-fun RecordingPlayerPage(vm: RecordingsViewModel, recordingId: String) {
-    val recordings by vm.recordings.collectAsStateWithLifecycle()
-    val recording = recordings.firstOrNull { it.id == recordingId }
+fun RecordingPlayerPage(vm: RecordingsViewModel, entryId: String) {
+    val entries by vm.entries.collectAsStateWithLifecycle()
+    val entry = entries.firstOrNull { it.id == entryId }
     val track by vm.track.collectAsStateWithLifecycle()
     val analysing by vm.analysing.collectAsStateWithLifecycle()
     val isPlaying by vm.isPlaying.collectAsStateWithLifecycle()
@@ -238,16 +294,17 @@ fun RecordingPlayerPage(vm: RecordingsViewModel, recordingId: String) {
     LaunchedEffect(Unit) {
         while (true) withFrameNanos { frameState.longValue = it }
     }
-    if (recording == null) {
-        LaunchedEffect(Unit) { vm.showList() }
+    if (entry == null) {
+        // Deleted elsewhere (the list may still be loading when it is empty).
+        if (entries.isNotEmpty()) LaunchedEffect(Unit) { vm.showList() }
         return
     }
     val position = { frameState.longValue; vm.playPositionMs / 1000.0 }
 
     // Lyrics and chords of the library song with the same title, readable while listening.
     val library by vm.library.collectAsStateWithLifecycle()
-    val documents = remember(library, recording.name) { library.documentsFor(recording.name) }
-    var openDocumentId by rememberSaveable(recordingId) { mutableStateOf<String?>(null) }
+    val documents = remember(library, entry.title) { library.documentsFor(entry.title) }
+    var openDocumentId by rememberSaveable(entryId) { mutableStateOf<String?>(null) }
     documents.firstOrNull { it.id == openDocumentId }?.let { document ->
         DocumentViewer(
             document = document,
@@ -258,7 +315,7 @@ fun RecordingPlayerPage(vm: RecordingsViewModel, recordingId: String) {
                 MiniTransport(
                     isPlaying = isPlaying,
                     positionMs = { vm.playPositionMs },
-                    durationMs = recording.durationMs,
+                    durationMs = entry.durationMs,
                     onTogglePlay = vm::togglePlay,
                     onBack5 = { vm.seekBy(-5_000) },
                 )
@@ -268,12 +325,12 @@ fun RecordingPlayerPage(vm: RecordingsViewModel, recordingId: String) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        PageHeader(recording.name, onBack = vm::showList) {
+        PageHeader(titleOf(entry), onBack = vm::showList) {
             if (documents.isNotEmpty()) LyricsButton(documents) { openDocumentId = it.id }
-            RecordingMenu(vm, recording) { dialog = it }
+            EntryMenu(vm, entry) { dialog = it }
         }
         Text(
-            describe(recording),
+            listOf(entry.artist, formatDay(entry.date), details(entry)).filter { it.isNotBlank() }.joinToString(" · "),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 20.dp, bottom = 4.dp),
@@ -312,7 +369,7 @@ fun RecordingPlayerPage(vm: RecordingsViewModel, recordingId: String) {
             }
         }
 
-        SeekRow(vm, recording.durationMs) { frameState.longValue }
+        SeekRow(vm, entry.durationMs) { frameState.longValue }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceEvenly,

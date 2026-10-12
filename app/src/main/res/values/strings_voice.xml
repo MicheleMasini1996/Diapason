@@ -46,16 +46,13 @@
     <!-- Recordings list and player -->
     <string name="recordings_back">Back</string>
     <string name="recordings_options">Options</string>
-    <string name="recordings_rename">Rename</string>
     <string name="recordings_share">Share</string>
     <string name="recordings_add_to_library">Add to Library</string>
     <string name="recordings_delete">Delete</string>
-    <string name="recordings_rename_title">Rename recording</string>
-    <string name="recordings_name">Name</string>
     <string name="recordings_delete_title">Delete the recording?</string>
     <string name="recordings_delete_message">\"%1$s\" will be deleted permanently.</string>
     <string name="recordings_title">My recordings</string>
-    <string name="recordings_empty">No recordings yet. Go back and press the red button to record yourself.</string>
+    <string name="recordings_empty">No recordings yet. Go back and press the red button to record yourself. Takes recorded on Library songs show up here too.</string>
     <string name="recordings_analysing">Analysing the notes…</string>
     <string name="recordings_no_notes">No notes found in this recording.</string>
     <string name="recordings_back_5s">Back 5 seconds</string>
@@ -63,4 +60,19 @@
     <string name="recordings_play">Play</string>
     <string name="recordings_pause">Pause</string>
     <string name="recordings_added_to_library">\"%1$s\" is in the Library: you can slow it down and use loops.</string>
+    <string name="recordings_untitled">Untitled</string>
+    <string name="recordings_details">Title, artist, date</string>
+    <string name="recordings_details_title">Recording details</string>
+    <string name="recordings_what_did_you_sing">What did you sing?</string>
+    <string name="recordings_song_title">Song title</string>
+    <string name="recordings_artist">Artist</string>
+    <string name="recordings_date">Date: %1$s</string>
+    <string name="recordings_later">Later</string>
+    <string name="recordings_open_in_song">Open in the Library</string>
+    <string name="recordings_take_over_song">over the song</string>
+    <string name="recordings_take_voice_only">voice only</string>
+    <plurals name="recordings_count">
+        <item quantity="one">%d recording</item>
+        <item quantity="other">%d recordings</item>
+    </plurals>
 </resources>

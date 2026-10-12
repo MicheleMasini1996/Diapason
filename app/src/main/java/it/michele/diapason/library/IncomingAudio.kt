@@ -31,3 +31,17 @@ object IncomingDocuments {
         _uris.value = _uris.value.drop(1)
     }
 }
+
+/** A song to open in the Library tab, asked for by another tab (e.g. a take in the Voice list). */
+object SongRequests {
+    private val _songId = MutableStateFlow<String?>(null)
+    val songId: StateFlow<String?> = _songId.asStateFlow()
+
+    fun open(songId: String) {
+        _songId.value = songId
+    }
+
+    fun done() {
+        _songId.value = null
+    }
+}

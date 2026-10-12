@@ -1,18 +1,18 @@
 package it.michele.diapason.audio.recorder
 
 import android.content.Context
-import it.michele.diapason.R
 import it.michele.diapason.data.SettingsRepository
 import it.michele.diapason.library.LibraryRepository
 import it.michele.diapason.library.Recording
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
-import java.text.DateFormat
-import java.util.Date
 
 /** Free recordings of the "Registra" screen: starts them and files them in the library. */
 class StudioRecorder private constructor(context: Context) {
@@ -21,6 +21,15 @@ class StudioRecorder private constructor(context: Context) {
     private val engine = RecorderEngine.get(appContext)
     private val library = LibraryRepository.get(appContext)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private val _justSaved = MutableStateFlow<String?>(null)
+
+    /** Id of the recording just saved, waiting for its title (asked once, right after REC). */
+    val justSaved: StateFlow<String?> = _justSaved.asStateFlow()
+
+    fun titleAsked() {
+        _justSaved.value = null
+    }
 
     /** Starts a new recording in the format chosen in the settings. */
     suspend fun start(): Boolean {
@@ -38,7 +47,7 @@ class StudioRecorder private constructor(context: Context) {
                 library.addRecording(
                     Recording(
                         id = id,
-                        name = defaultName(createdAt),
+                        date = createdAt,
                         fileName = file.name,
                         createdAt = createdAt,
                         durationMs = result.durationMs,
@@ -47,14 +56,10 @@ class StudioRecorder private constructor(context: Context) {
                         sizeBytes = result.file.length(),
                     ),
                 )
+                _justSaved.value = id
             }
         }
     }
-
-    private fun defaultName(time: Long) = appContext.getString(
-        R.string.rec_default_name,
-        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(time)),
-    )
 
     companion object {
         private const val MIN_DURATION_MS = 500L

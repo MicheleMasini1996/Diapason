@@ -220,8 +220,8 @@ class LibraryRepository private constructor(context: Context) {
 
     suspend fun addRecording(recording: Recording) = edit { it.copy(recordings = it.recordings + recording) }
 
-    suspend fun renameRecording(id: String, name: String) = edit { lib ->
-        lib.copy(recordings = lib.recordings.map { if (it.id == id) it.copy(name = name.trim()) else it })
+    suspend fun updateRecording(id: String, transform: (Recording) -> Recording) = edit { lib ->
+        lib.copy(recordings = lib.recordings.map { if (it.id == id) transform(it) else it })
     }
 
     suspend fun deleteRecording(id: String) {
@@ -241,7 +241,8 @@ class LibraryRepository private constructor(context: Context) {
         recordingFile(recording).copyTo(target, overwrite = true)
         val song = Song(
             id = id,
-            title = recording.name,
+            title = recording.title.ifBlank { appContext.getString(R.string.recordings_untitled) },
+            artist = recording.artist,
             fileName = target.name,
             originalName = recording.fileName,
             durationMs = recording.durationMs,
@@ -291,7 +292,7 @@ class LibraryRepository private constructor(context: Context) {
     // --- storage ---
 
     private fun readIndex(): Library = try {
-        if (indexFile.exists()) json.decodeFromString(Library.serializer(), indexFile.readText()) else Library()
+        if (indexFile.exists()) json.decodeFromString(Library.serializer(), indexFile.readText()).migrated() else Library()
     } catch (e: Exception) {
         // Never lose the user's data silently: keep the unreadable file aside.
         Log.e(TAG, "Library index unreadable, keeping a backup", e)

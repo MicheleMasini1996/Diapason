@@ -20,7 +20,6 @@
     <string name="input_bluetooth">Bluetooth (qualité téléphone)</string>
     <string name="input_line">Entrée ligne</string>
     <string name="input_usb">Micro USB</string>
-    <string name="rec_default_name">Enregistrement %1$s</string>
     <string name="take_default_name">Prise %1$d</string>
     <string name="sep_error_no_audio">Le fichier ne contient pas d\'audio.</string>
     <string name="sep_error_format">Ce format ne peut pas être séparé : convertissez-le en mp3, m4a ou flac.</string>

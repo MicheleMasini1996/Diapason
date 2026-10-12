@@ -47,16 +47,13 @@
     <!-- Recordings list and player -->
     <string name="recordings_back">Retour</string>
     <string name="recordings_options">Options</string>
-    <string name="recordings_rename">Renommer</string>
     <string name="recordings_share">Partager</string>
     <string name="recordings_add_to_library">Ajouter à la Bibliothèque</string>
     <string name="recordings_delete">Supprimer</string>
-    <string name="recordings_rename_title">Renommer l\'enregistrement</string>
-    <string name="recordings_name">Nom</string>
     <string name="recordings_delete_title">Supprimer l\'enregistrement ?</string>
     <string name="recordings_delete_message">\"%1$s\" sera supprimé définitivement.</string>
     <string name="recordings_title">Mes enregistrements</string>
-    <string name="recordings_empty">Aucun enregistrement. Revenez en arrière et appuyez sur le bouton rouge pour vous enregistrer.</string>
+    <string name="recordings_empty">Aucun enregistrement. Revenez en arrière et appuyez sur le bouton rouge pour vous enregistrer. Les prises faites sur les morceaux de la Bibliothèque apparaissent aussi ici.</string>
     <string name="recordings_analysing">Analyse des notes…</string>
     <string name="recordings_no_notes">Aucune note trouvée dans cet enregistrement.</string>
     <string name="recordings_back_5s">Reculer de 5 secondes</string>
@@ -64,4 +61,20 @@
     <string name="recordings_play">Lire</string>
     <string name="recordings_pause">Pause</string>
     <string name="recordings_added_to_library">\"%1$s\" est dans la Bibliothèque : vous pouvez le ralentir et utiliser des boucles.</string>
+    <string name="recordings_untitled">Sans titre</string>
+    <string name="recordings_details">Titre, artiste, date</string>
+    <string name="recordings_details_title">Détails de l\'enregistrement</string>
+    <string name="recordings_what_did_you_sing">Qu\'avez-vous chanté ?</string>
+    <string name="recordings_song_title">Titre du morceau</string>
+    <string name="recordings_artist">Artiste</string>
+    <string name="recordings_date">Date : %1$s</string>
+    <string name="recordings_later">Plus tard</string>
+    <string name="recordings_open_in_song">Ouvrir dans la Bibliothèque</string>
+    <string name="recordings_take_over_song">sur l\'accompagnement</string>
+    <string name="recordings_take_voice_only">voix seule</string>
+    <plurals name="recordings_count">
+        <item quantity="one">%d enregistrement</item>
+        <item quantity="many">%d enregistrements</item>
+        <item quantity="other">%d enregistrements</item>
+    </plurals>
 </resources>

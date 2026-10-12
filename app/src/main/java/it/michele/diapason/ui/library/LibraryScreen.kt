@@ -85,6 +85,7 @@ import it.michele.diapason.audio.player.PlayerUiState
 import it.michele.diapason.library.Folder
 import it.michele.diapason.library.IncomingAudio
 import it.michele.diapason.library.IncomingDocuments
+import it.michele.diapason.library.SongRequests
 import it.michele.diapason.library.Song
 import it.michele.diapason.ui.components.ConfirmDialog
 import it.michele.diapason.ui.components.MultiChoiceDialog
@@ -110,6 +111,14 @@ fun LibraryScreen(onOpenSettings: () -> Unit) {
     val incoming by IncomingAudio.uris.collectAsStateWithLifecycle()
     LaunchedEffect(incoming) {
         if (incoming.isNotEmpty()) vm.import(IncomingAudio.take())
+    }
+
+    // A song asked for by another tab.
+    val requestedSong by SongRequests.songId.collectAsStateWithLifecycle()
+    LaunchedEffect(requestedSong, library) {
+        val song = library.song(requestedSong) ?: return@LaunchedEffect
+        vm.openSong(song)
+        SongRequests.done()
     }
 
     // PDFs shared from other apps: ask which song they belong to.

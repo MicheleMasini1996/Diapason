@@ -81,7 +81,22 @@ fun VoiceScreen(onOpenSettings: () -> Unit) {
         when (val p = page) {
             VoicePage.Live -> LivePage(voice, recordings, onOpenSettings)
             VoicePage.List -> RecordingsListPage(recordings)
-            is VoicePage.Player -> RecordingPlayerPage(recordings, p.recordingId)
+            is VoicePage.Player -> RecordingPlayerPage(recordings, p.entryId)
+        }
+        // Right after REC: what was sung? (Can be answered later from the ⋮ menu.)
+        val justSaved by recordings.justSaved.collectAsStateWithLifecycle()
+        val library by recordings.library.collectAsStateWithLifecycle()
+        library.recordings.firstOrNull { it.id == justSaved }?.let { recording ->
+            RecordingDetailsDialog(
+                recording = recording,
+                justRecorded = true,
+                suggestions = recordings::suggestions,
+                onDismiss = recordings::titleAsked,
+                onSave = { title, artist, date ->
+                    recordings.setDetails(recording, title, artist, date)
+                    recordings.titleAsked()
+                },
+            )
         }
         message?.let { text ->
             LaunchedEffect(text) {
@@ -95,7 +110,7 @@ fun VoiceScreen(onOpenSettings: () -> Unit) {
 
 @Composable
 private fun LivePage(voice: VoiceViewModel, recordings: RecordingsViewModel, onOpenSettings: () -> Unit) {
-    val list by recordings.recordings.collectAsStateWithLifecycle()
+    val list by recordings.entries.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(stringResource(R.string.tab_voice), onOpenSettings) {
             TextButton(onClick = recordings::showList) {
