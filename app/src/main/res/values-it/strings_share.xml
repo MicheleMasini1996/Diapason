@@ -50,9 +50,13 @@
         <item quantity="other">%d prese sono arrivate come registrazioni (manca la base)</item>
     </plurals>
     <string name="settings_share">Condivisione</string>
-    <string name="share_library">Condividi tutta la libreria</string>
-    <string name="share_library_desc">Brani, cartelle, testi e accordi, prese e registrazioni in un solo pacchetto: un amico con Diapason trova tutto organizzato come da te. I brani che ha già non vengono aggiunti due volte.</string>
+    <string name="share_library">Condividi la libreria</string>
+    <string name="share_library_desc">Brani, cartelle, testi e accordi in un solo pacchetto, e se vuoi anche le tue prese e registrazioni: un amico con Diapason trova tutto organizzato come da te. I brani che ha già non vengono aggiunti due volte.</string>
     <string name="share_library_stems">Anche voce e base separate (%1$s)</string>
+    <string name="share_library_folders">Cartelle</string>
+    <string name="share_library_unfiled">Brani fuori dalle cartelle</string>
+    <string name="share_library_takes">Le mie prese (%1$s)</string>
+    <string name="share_library_recordings">Le mie registrazioni nella scheda Voce (%1$s)</string>
     <string name="share_library_name">Libreria · %1$s</string>
     <string name="share_library_name_plain">Libreria</string>
     <string name="package_library_added">Aggiunti: %1$s.</string>

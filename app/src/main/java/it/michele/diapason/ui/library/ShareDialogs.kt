@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.michele.diapason.R
 import it.michele.diapason.data.SettingsRepository
+import it.michele.diapason.library.LibraryChoice
 import it.michele.diapason.library.LibraryRepository
 import it.michele.diapason.library.ShareChoice
 import it.michele.diapason.library.SharePackages
@@ -224,6 +225,9 @@ internal fun IncomingPackageDialog(pack: IncomingPackage, onAdd: () -> Unit, onD
     )
 }
 
+/** Bytes per song (audio and documents, takes, separated stems) and of all the recordings. */
+private class LibrarySizes(val song: Map<String, Long>, val takes: Map<String, Long>, val stems: Map<String, Long>, val recordings: Long)
+
 @Composable
 private fun CheckRow(checked: Boolean, text: String, detail: String? = null, onToggle: () -> Unit) {
     Row(
@@ -246,8 +250,8 @@ private fun Hint(text: String) {
 }
 
 /**
- * Settings, "Share the whole library": one package with every song, folder, document, take and
- * recording, for a friend who also has Diapason.
+ * Settings, "Share the library": one package with the chosen folders and their songs and
+ * documents (and, if wanted, the takes and the recordings), for a friend who also has Diapason.
  */
 @Composable
 fun ShareLibraryDialog(onDismiss: () -> Unit) {
@@ -260,19 +264,37 @@ fun ShareLibraryDialog(onDismiss: () -> Unit) {
     val library by repository.library.collectAsStateWithLifecycle()
 
     var name by remember(settings.shareName) { mutableStateOf(settings.shareName) }
+    var folderIds by remember { mutableStateOf(library.folders.map { it.id }.toSet()) }
+    var unfiled by remember { mutableStateOf(true) }
+    var withTakes by remember { mutableStateOf(true) }
+    var withRecordings by remember { mutableStateOf(true) }
     var withStems by remember { mutableStateOf(false) }
     var building by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
 
-    val sizes by produceState<Pair<Long, Long>?>(null, library) {
+    val choice = LibraryChoice(folderIds, unfiled, withTakes, withRecordings, withStems)
+    val songs = remember(library, folderIds, unfiled) { choice.songs(library) }
+    val filed = remember(library) { library.folders.flatMapTo(HashSet()) { it.songIds } }
+    val hasUnfiled = library.songs.any { it.id !in filed }
+
+    // File sizes, to say how big the package is.
+    val sizes by produceState<LibrarySizes?>(null, library) {
         value = withContext(Dispatchers.IO) {
-            val songs = library.songs.sumOf { s ->
-                repository.songFile(s).length() +
-                    s.documents.sumOf { repository.documentFile(it).length() } +
-                    s.takes.sumOf { repository.takeFile(it).length() }
-            } + library.recordings.sumOf { repository.recordingFile(it).length() }
-            songs to library.songs.sumOf { repository.stemsFile(it)?.length() ?: 0L }
+            LibrarySizes(
+                song = library.songs.associate { s -> s.id to repository.songFile(s).length() + s.documents.sumOf { repository.documentFile(it).length() } },
+                takes = library.songs.associate { s -> s.id to s.takes.sumOf { repository.takeFile(it).length() } },
+                stems = library.songs.associate { s -> s.id to (repository.stemsFile(s)?.length() ?: 0L) },
+                recordings = library.recordings.sumOf { repository.recordingFile(it).length() },
+            )
         }
+    }
+    val takesSize = sizes?.let { sz -> songs.sumOf { sz.takes[it.id] ?: 0L } } ?: 0L
+    val stemsSize = sizes?.let { sz -> songs.sumOf { sz.stems[it.id] ?: 0L } } ?: 0L
+    val total = sizes?.let { sz ->
+        songs.sumOf { sz.song[it.id] ?: 0L } +
+            (if (withTakes) takesSize else 0L) +
+            (if (withStems) stemsSize else 0L) +
+            (if (withRecordings) sz.recordings else 0L)
     }
     val namePlain = stringResource(R.string.share_library_name_plain)
     val fileTitle = if (name.isBlank()) namePlain else stringResource(R.string.share_library_name, name.trim())
@@ -281,8 +303,14 @@ fun ShareLibraryDialog(onDismiss: () -> Unit) {
         onDismissRequest = { if (!building) onDismiss() },
         title = { Text(stringResource(R.string.share_library)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                Modifier
+                    .heightIn(max = 480.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
                 Text(stringResource(R.string.share_library_desc), style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.size(4.dp))
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -291,19 +319,36 @@ fun ShareLibraryDialog(onDismiss: () -> Unit) {
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                val folders = library.folders.size
+                if (library.folders.isNotEmpty()) {
+                    Spacer(Modifier.size(8.dp))
+                    Text(stringResource(R.string.share_library_folders), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    library.folders.forEach { folder ->
+                        CheckRow(
+                            checked = folder.id in folderIds,
+                            text = folder.name,
+                            detail = pluralStringResource(R.plurals.package_songs, folder.songIds.size, folder.songIds.size),
+                        ) { folderIds = if (folder.id in folderIds) folderIds - folder.id else folderIds + folder.id }
+                    }
+                }
+                if (hasUnfiled) CheckRow(unfiled, stringResource(R.string.share_library_unfiled)) { unfiled = !unfiled }
+                Spacer(Modifier.size(8.dp))
+                if (songs.any { it.takes.isNotEmpty() }) {
+                    CheckRow(withTakes, stringResource(R.string.share_library_takes, formatSize(takesSize))) { withTakes = !withTakes }
+                }
+                if (library.recordings.isNotEmpty()) {
+                    CheckRow(withRecordings, stringResource(R.string.share_library_recordings, formatSize(sizes?.recordings ?: 0L))) { withRecordings = !withRecordings }
+                }
+                if (stemsSize > 0) CheckRow(withStems, stringResource(R.string.share_library_stems, formatSize(stemsSize))) { withStems = !withStems }
+                val folders = folderIds.count { id -> library.folders.any { it.id == id } }
                 Text(
                     listOf(
-                        pluralStringResource(R.plurals.package_songs, library.songs.size, library.songs.size),
+                        pluralStringResource(R.plurals.package_songs, songs.size, songs.size),
                         pluralStringResource(R.plurals.package_folders, folders, folders),
                     ).joinToString(" · "),
                     fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(top = 8.dp),
                 )
-                val stems = sizes?.second ?: 0L
-                if (stems > 0) CheckRow(withStems, stringResource(R.string.share_library_stems, formatSize(stems))) { withStems = !withStems }
-                sizes?.let { (songs, st) ->
-                    Text(stringResource(R.string.share_size, formatSize(songs + if (withStems) st else 0L)), style = MaterialTheme.typography.bodySmall)
-                }
+                total?.let { Text(stringResource(R.string.share_size, formatSize(it)), style = MaterialTheme.typography.bodySmall) }
                 if (failed) Text(stringResource(R.string.share_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
         },
@@ -316,13 +361,13 @@ fun ShareLibraryDialog(onDismiss: () -> Unit) {
                 }
             } else {
                 TextButton(
-                    enabled = library.songs.isNotEmpty() || library.recordings.isNotEmpty(),
+                    enabled = songs.isNotEmpty() || (withRecordings && library.recordings.isNotEmpty()),
                     onClick = {
                         building = true
                         failed = false
                         scope.launch {
                             settingsRepo.update { it.copy(shareName = name.trim()) }
-                            val file = runCatching { packages.exportLibrary(withStems, name, fileTitle) }.getOrNull()
+                            val file = runCatching { packages.exportLibrary(choice, name, fileTitle) }.getOrNull()
                             building = false
                             if (file == null) {
                                 failed = true

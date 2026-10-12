@@ -46,9 +46,13 @@
         <item quantity="other">%d takes arrived as recordings (no base)</item>
     </plurals>
     <string name="settings_share">Sharing</string>
-    <string name="share_library">Share the whole library</string>
-    <string name="share_library_desc">Songs, folders, lyrics and chords, takes and recordings in one package: a friend with Diapason finds everything organised like yours. Songs the friend already has are not added twice.</string>
+    <string name="share_library">Share the library</string>
+    <string name="share_library_desc">Songs, folders, lyrics and chords in one package, and if you want your takes and recordings too: a friend with Diapason finds everything organised like yours. Songs the friend already has are not added twice.</string>
     <string name="share_library_stems">Also the separated voice and base (%1$s)</string>
+    <string name="share_library_folders">Folders</string>
+    <string name="share_library_unfiled">Songs not in a folder</string>
+    <string name="share_library_takes">My takes (%1$s)</string>
+    <string name="share_library_recordings">My recordings in the Voice tab (%1$s)</string>
     <string name="share_library_name">Library · %1$s</string>
     <string name="share_library_name_plain">Library</string>
     <string name="package_library_added">Added: %1$s.</string>

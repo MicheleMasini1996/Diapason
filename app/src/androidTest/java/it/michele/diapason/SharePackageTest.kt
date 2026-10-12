@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import it.michele.diapason.audio.recorder.FlacEncoder
+import it.michele.diapason.library.LibraryChoice
 import it.michele.diapason.library.LibraryRepository
 import it.michele.diapason.library.ShareChoice
 import it.michele.diapason.library.SharePackages
@@ -136,7 +137,7 @@ class SharePackageTest {
         michele.addSongsToFolder(women, listOf("c"))
         michele.addSongsToFolder(men, listOf("d"))
 
-        val pack = SharePackages(context, michele).exportLibrary(withStems = false, sender = "Michele", title = "Libreria · Michele")
+        val pack = SharePackages(context, michele).exportLibrary(LibraryChoice.everything(michele.library.value), sender = "Michele", title = "Libreria · Michele")
         val manifest = SharePackages(context, marco).inspect(Uri.fromFile(pack))!!
         assertEquals(4, manifest.songs.size)
         assertEquals(1, manifest.songs.sumOf { it.documents.size }) // the shared PDF once
@@ -158,6 +159,31 @@ class SharePackageTest {
         assertEquals(0, again.songs)
         assertEquals(4, marco.library.value.songs.size)
         assertEquals(2, marco.library.value.folders.size)
+    }
+
+    @Test
+    fun onlyTheChosenFoldersWithoutTakes() = runBlocking<Unit> {
+        val michele = library("michele4")
+        val marco = library("marco4")
+        val songs = listOf("c" to 262.0, "d" to 131.0, "e" to 196.0).map { (id, hz) ->
+            val audio = File(michele.audioDir, "$id.flac").also { tone(it, 2, hz) }
+            Song(id = id, title = "Esercizio $id", fileName = audio.name, durationMs = 2_000, addedAt = 1)
+        }
+        michele.edit { it.copy(songs = songs) }
+        val exercises = michele.createFolder("Esercizi")
+        michele.addSongsToFolder(exercises, listOf("c"))
+        michele.addSongsToFolder(michele.createFolder("Prove"), listOf("d"))
+        addTake(michele, "c", "Presa 1", 262.0)
+
+        val choice = LibraryChoice(setOf(exercises), unfiled = false, takes = false, recordings = false, stems = false)
+        val pack = SharePackages(context, michele).exportLibrary(choice, sender = "Michele", title = "Esercizi · Michele")
+        val manifest = SharePackages(context, marco).inspect(Uri.fromFile(pack))!!
+        assertEquals(listOf("Esercizio c"), manifest.songs.map { it.title })
+        assertTrue(manifest.songs.all { it.takes.isEmpty() })
+        val result = SharePackages(context, marco).import(Uri.fromFile(pack))
+        assertEquals(1, result.songs)
+        assertEquals(0, result.takes)
+        assertEquals(listOf("Esercizi"), marco.library.value.folders.map { it.name })
     }
 
     @Test

@@ -92,6 +92,30 @@ data class ShareChoice(
     val loopsAndNotes: Boolean,
 )
 
+/** What the user chose to send with the library. */
+data class LibraryChoice(
+    /** The folders sent, each with its songs. */
+    val folderIds: Set<String>,
+    /** Also the songs that are in no folder. */
+    val unfiled: Boolean,
+    val takes: Boolean,
+    /** The recordings of the Voice tab. */
+    val recordings: Boolean,
+    val stems: Boolean,
+) {
+    /** The songs sent, in library order. */
+    fun songs(library: Library): List<Song> {
+        val chosen = library.folders.filter { it.id in folderIds }.flatMapTo(HashSet()) { it.songIds }
+        val filed = library.folders.flatMapTo(HashSet()) { it.songIds }
+        return library.songs.filter { it.id in chosen || (unfiled && it.id !in filed) }
+    }
+
+    companion object {
+        fun everything(library: Library, stems: Boolean = false) =
+            LibraryChoice(library.folders.map { it.id }.toSet(), unfiled = true, takes = true, recordings = true, stems = stems)
+    }
+}
+
 /** What an imported package added, for the message shown afterwards. */
 data class PackageResult(
     val sender: String,
@@ -133,20 +157,23 @@ class SharePackages(context: Context, private val library: LibraryRepository) {
     }
 
     /**
-     * Builds a package with the whole library: every song with its audio, documents, loops, notes
-     * and takes, the folders in their order, and the recordings of the Voice tab.
+     * Builds a package with the library, or the part [choice] says: the songs with their audio,
+     * documents, loops, notes (and takes), the folders in their order, and the recordings of the
+     * Voice tab.
      */
-    suspend fun exportLibrary(withStems: Boolean, sender: String, title: String): File = withContext(Dispatchers.IO) {
+    suspend fun exportLibrary(choice: LibraryChoice, sender: String, title: String): File = withContext(Dispatchers.IO) {
         val lib = library.library.value
         val files = LinkedHashMap<String, File>()
-        val songs = lib.songs.mapIndexed { i, song ->
-            val choice = ShareChoice(song.takes.map { it.id }.toSet(), documents = true, base = true, stems = withStems, loopsAndNotes = true)
+        val chosen = choice.songs(lib)
+        val songs = chosen.mapIndexed { i, song ->
+            val takeIds = if (choice.takes) song.takes.map { it.id }.toSet() else emptySet()
+            val songChoice = ShareChoice(takeIds, documents = true, base = true, stems = choice.stems, loopsAndNotes = true)
             // Each song's own documents: one shared by versions of a song is sent once.
-            packSong(song, choice, song.documents, "songs/$i/", files)
+            packSong(song, songChoice, song.documents, "songs/$i/", files)
         }
-        val index = lib.songs.withIndex().associate { (i, s) -> s.id to i }
-        val folders = lib.folders.map { f -> PackageFolder(f.name, f.songIds.mapNotNull { index[it] }) }
-        val recordings = lib.recordings.mapIndexed { i, r -> packRecording(r, "recordings/$i", files) }
+        val index = chosen.withIndex().associate { (i, s) -> s.id to i }
+        val folders = lib.folders.filter { it.id in choice.folderIds }.map { f -> PackageFolder(f.name, f.songIds.mapNotNull { index[it] }) }
+        val recordings = if (choice.recordings) lib.recordings.mapIndexed { i, r -> packRecording(r, "recordings/$i", files) } else emptyList()
         val manifest = PackageManifest(
             sender = sender.trim(),
             createdAt = System.currentTimeMillis(),

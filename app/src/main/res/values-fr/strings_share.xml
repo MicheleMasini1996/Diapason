@@ -50,9 +50,13 @@
         <item quantity="other">%d prises sont arrivées comme enregistrements (sans accompagnement)</item>
     </plurals>
     <string name="settings_share">Partage</string>
-    <string name="share_library">Partager toute la bibliothèque</string>
-    <string name="share_library_desc">Morceaux, dossiers, paroles et accords, prises et enregistrements en un seul paquet : un ami qui a Diapason retrouve tout organisé comme chez vous. Les morceaux qu\'il a déjà ne sont pas ajoutés deux fois.</string>
+    <string name="share_library">Partager la bibliothèque</string>
+    <string name="share_library_desc">Morceaux, dossiers, paroles et accords en un seul paquet, et si vous le souhaitez vos prises et enregistrements aussi : un ami qui a Diapason retrouve tout organisé comme chez vous. Les morceaux qu\'il a déjà ne sont pas ajoutés deux fois.</string>
     <string name="share_library_stems">Aussi la voix et l\'accompagnement séparés (%1$s)</string>
+    <string name="share_library_folders">Dossiers</string>
+    <string name="share_library_unfiled">Morceaux hors dossiers</string>
+    <string name="share_library_takes">Mes prises (%1$s)</string>
+    <string name="share_library_recordings">Mes enregistrements de l\'onglet Voix (%1$s)</string>
     <string name="share_library_name">Bibliothèque · %1$s</string>
     <string name="share_library_name_plain">Bibliothèque</string>
     <string name="package_library_added">Ajouté : %1$s.</string>
