@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,13 +38,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.michele.diapason.R
+import it.michele.diapason.data.SettingsRepository
+import it.michele.diapason.library.LibraryRepository
 import it.michele.diapason.library.ShareChoice
+import it.michele.diapason.library.SharePackages
 import it.michele.diapason.library.Song
 import it.michele.diapason.ui.components.formatDay
 import it.michele.diapason.ui.components.formatTime
+import it.michele.diapason.ui.components.rememberAppSettings
 import it.michele.diapason.ui.components.shareFile
 import it.michele.diapason.ui.voice.formatSize
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -188,6 +194,20 @@ internal fun IncomingPackageDialog(pack: IncomingPackage, onAdd: () -> Unit, onD
                     )
                     if (parts.isNotEmpty()) Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
                 }
+                if (m.songs.isNotEmpty()) {
+                    val docs = m.songs.sumOf { it.documents.size }
+                    val takes = m.songs.sumOf { it.takes.size }
+                    val parts = listOfNotNull(
+                        pluralStringResource(R.plurals.package_songs, m.songs.size, m.songs.size),
+                        m.folders.size.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.package_folders, it, it) },
+                        docs.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.package_documents, it, it) },
+                        takes.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.package_takes, it, it) },
+                    )
+                    Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
+                    m.folders.forEach { f ->
+                        Text("📁 " + f.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
                 if (m.recordings.isNotEmpty()) {
                     m.recordings.forEach { r ->
                         Text(
@@ -223,4 +243,100 @@ private fun CheckRow(checked: Boolean, text: String, detail: String? = null, onT
 @Composable
 private fun Hint(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/**
+ * Settings, "Share the whole library": one package with every song, folder, document, take and
+ * recording, for a friend who also has Diapason.
+ */
+@Composable
+fun ShareLibraryDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val repository = remember { LibraryRepository.get(context) }
+    val packages = remember { SharePackages(context, repository) }
+    val settingsRepo = remember { SettingsRepository.get(context) }
+    val settings by rememberAppSettings()
+    val library by repository.library.collectAsStateWithLifecycle()
+
+    var name by remember(settings.shareName) { mutableStateOf(settings.shareName) }
+    var withStems by remember { mutableStateOf(false) }
+    var building by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+
+    val sizes by produceState<Pair<Long, Long>?>(null, library) {
+        value = withContext(Dispatchers.IO) {
+            val songs = library.songs.sumOf { s ->
+                repository.songFile(s).length() +
+                    s.documents.sumOf { repository.documentFile(it).length() } +
+                    s.takes.sumOf { repository.takeFile(it).length() }
+            } + library.recordings.sumOf { repository.recordingFile(it).length() }
+            songs to library.songs.sumOf { repository.stemsFile(it)?.length() ?: 0L }
+        }
+    }
+    val namePlain = stringResource(R.string.share_library_name_plain)
+    val fileTitle = if (name.isBlank()) namePlain else stringResource(R.string.share_library_name, name.trim())
+
+    AlertDialog(
+        onDismissRequest = { if (!building) onDismiss() },
+        title = { Text(stringResource(R.string.share_library)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(R.string.share_library_desc), style = MaterialTheme.typography.bodyMedium)
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.share_name)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                val folders = library.folders.size
+                Text(
+                    listOf(
+                        pluralStringResource(R.plurals.package_songs, library.songs.size, library.songs.size),
+                        pluralStringResource(R.plurals.package_folders, folders, folders),
+                    ).joinToString(" · "),
+                    fontWeight = FontWeight.Medium,
+                )
+                val stems = sizes?.second ?: 0L
+                if (stems > 0) CheckRow(withStems, stringResource(R.string.share_library_stems, formatSize(stems))) { withStems = !withStems }
+                sizes?.let { (songs, st) ->
+                    Text(stringResource(R.string.share_size, formatSize(songs + if (withStems) st else 0L)), style = MaterialTheme.typography.bodySmall)
+                }
+                if (failed) Text(stringResource(R.string.share_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            if (building) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.share_preparing))
+                }
+            } else {
+                TextButton(
+                    enabled = library.songs.isNotEmpty() || library.recordings.isNotEmpty(),
+                    onClick = {
+                        building = true
+                        failed = false
+                        scope.launch {
+                            settingsRepo.update { it.copy(shareName = name.trim()) }
+                            val file = runCatching { packages.exportLibrary(withStems, name, fileTitle) }.getOrNull()
+                            building = false
+                            if (file == null) {
+                                failed = true
+                            } else {
+                                onDismiss()
+                                context.shareFile(file, "application/zip", fileTitle)
+                            }
+                        }
+                    },
+                ) { Text(stringResource(R.string.share_send)) }
+            }
+        },
+        dismissButton = {
+            if (!building) TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
+        },
+    )
 }

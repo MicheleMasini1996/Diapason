@@ -1,6 +1,6 @@
 # Diapason
 
-Personal Android app for music practice (UI in Italian): tuner, sung-note graph, metronome,
+Android app for music practice (UI in English, Italian and French): tuner, sung-note graph, metronome,
 song library with a slow-down/transpose player, high-quality recorder, and AI voice/base
 separation.
 
@@ -35,6 +35,16 @@ kept small on purpose (`gradle.properties`): run one heavy job at a time on this
 
 ## Licences
 
-Rubber Band is GPL: this app is for personal use only. FFmpeg decoder (LGPL) via Jellyfin's
-Media3 build. Vocal model: Kim_Vocal_2 from the Ultimate Vocal Remover project, downloaded at
-first use.
+The app is GPL-3.0 (`LICENSE`); credits and third-party licences are in `NOTICE.md`.
+
+## Signing and sharing the app
+
+Release builds are signed with `~/Documents/Diapason-chiave-firma/diapason.keystore` (a copy of
+the original debug key). Keep a second copy of that file somewhere safe (cloud, USB stick):
+without it, new versions cannot be installed over a friend's copy without uninstalling it, which
+deletes their library. The build falls back to the PC's own debug key if the file is missing.
+
+```bash
+./gradlew :app:assembleRelease          # every phone (arm64 and armv7); add -Pabi=x86_64 for emulators
+git archive --format=zip -o ../Diapason-sorgenti.zip HEAD   # the source, to give with the app
+```

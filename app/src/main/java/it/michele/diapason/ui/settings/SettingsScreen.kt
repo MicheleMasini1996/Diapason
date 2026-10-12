@@ -18,12 +18,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
@@ -33,8 +33,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -51,8 +53,9 @@ import it.michele.diapason.data.AppLanguage
 import it.michele.diapason.data.AppSettings
 import it.michele.diapason.data.SettingsRepository
 import it.michele.diapason.ui.components.rememberAppSettings
-import kotlinx.coroutines.launch
+import it.michele.diapason.ui.library.ShareLibraryDialog
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
@@ -172,6 +175,13 @@ fun SettingsScreen(onBack: () -> Unit) {
                     description = stringResource(R.string.settings_screen_on_desc),
                     checked = settings.keepScreenOn,
                 ) { v -> update { it.copy(keepScreenOn = v) } }
+            }
+
+            Section(stringResource(R.string.settings_share)) {
+                var sharing by remember { mutableStateOf(false) }
+                Hint(stringResource(R.string.share_library_desc))
+                FilledTonalButton(onClick = { sharing = true }) { Text(stringResource(R.string.share_library)) }
+                if (sharing) ShareLibraryDialog(onDismiss = { sharing = false })
             }
 
             Section(stringResource(R.string.settings_about)) {

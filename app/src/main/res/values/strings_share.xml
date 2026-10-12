@@ -45,4 +45,19 @@
         <item quantity="one">%d take arrived as a recording (no base)</item>
         <item quantity="other">%d takes arrived as recordings (no base)</item>
     </plurals>
+    <string name="settings_share">Sharing</string>
+    <string name="share_library">Share the whole library</string>
+    <string name="share_library_desc">Songs, folders, lyrics and chords, takes and recordings in one package: a friend with Diapason finds everything organised like yours. Songs the friend already has are not added twice.</string>
+    <string name="share_library_stems">Also the separated voice and base (%1$s)</string>
+    <string name="share_library_name">Library · %1$s</string>
+    <string name="share_library_name_plain">Library</string>
+    <string name="package_library_added">Added: %1$s.</string>
+    <plurals name="package_songs">
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
+    </plurals>
+    <plurals name="package_folders">
+        <item quantity="one">%d folder</item>
+        <item quantity="other">%d folders</item>
+    </plurals>
 </resources>

@@ -341,9 +341,9 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
         val previous = importJob
         importJob = viewModelScope.launch {
             previous?.join()
-            _import.value = ImportProgress(0, 1, 0)
+            _import.value = ImportProgress(0, pack.manifest.fileCount.coerceAtLeast(1), 0)
             val result = try {
-                packages.import(pack.uri)
+                packages.import(pack.uri) { done, total -> _import.value = ImportProgress(done, total.coerceAtLeast(1), 0) }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 null
@@ -352,10 +352,22 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
             }
             _message.value = LibraryMessage(if (result == null) text(R.string.package_failed) else describe(result))
             result?.songId?.let { library.value.song(it) }?.takeIf { result.takes > 0 || result.newSong }?.let(::openSong)
+            if (result != null && result.folders > 0) setSection(LibrarySection.FOLDERS)
         }
     }
 
     private fun describe(r: PackageResult): String {
+        if (r.songs > 0 || r.folders > 0) {
+            // A whole library.
+            val parts = listOfNotNull(
+                r.songs.takeIf { it > 0 }?.let { plural(R.plurals.package_songs, it) },
+                r.folders.takeIf { it > 0 }?.let { plural(R.plurals.package_folders, it) },
+                r.documents.takeIf { it > 0 }?.let { plural(R.plurals.package_documents, it) },
+                r.takes.takeIf { it > 0 }?.let { plural(R.plurals.package_takes, it) },
+                r.recordings.takeIf { it > 0 }?.let { plural(R.plurals.package_recordings, it) },
+            )
+            return text(R.string.package_library_added, parts.joinToString(", "))
+        }
         val parts = listOfNotNull(
             r.takes.takeIf { it > 0 }?.let { plural(R.plurals.package_takes, it) },
             r.documents.takeIf { it > 0 }?.let { plural(R.plurals.package_documents, it) },

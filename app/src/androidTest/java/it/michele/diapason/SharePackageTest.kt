@@ -116,6 +116,51 @@ class SharePackageTest {
     }
 
     @Test
+    fun aWholeLibraryArrivesOrganisedLikeTheOriginal() = runBlocking<Unit> {
+        val michele = library("michele3")
+        val marco = library("marco3")
+        fun song(id: String, title: String, seconds: Int, hz: Double, docs: List<SongDocument> = emptyList()): Song {
+            val audio = File(michele.audioDir, "$id.flac").also { tone(it, seconds, hz) }
+            return Song(id = id, title = title, fileName = audio.name, durationMs = seconds * 1000L, addedAt = 1, date = 1000L * seconds, documents = docs)
+        }
+        val pdf = File(michele.documentsDir, "bw.pdf").also { it.writeText("%PDF-1.4 B&W") }
+        val songs = listOf(
+            song("a", "Black and White", 3, 220.0, listOf(SongDocument("d", "Accordi", pdf.name, isPdf = true, addedAt = 1))),
+            song("b", "Black and White", 4, 247.0), // another version: shows the same PDF
+            song("c", "Esercizio 1 · Donna", 2, 262.0),
+            song("d", "Esercizio 1 · Uomo", 2, 131.0),
+        )
+        michele.edit { it.copy(songs = songs) }
+        val women = michele.createFolder("Esercizi - Donna")
+        val men = michele.createFolder("Esercizi - Uomo")
+        michele.addSongsToFolder(women, listOf("c"))
+        michele.addSongsToFolder(men, listOf("d"))
+
+        val pack = SharePackages(context, michele).exportLibrary(withStems = false, sender = "Michele", title = "Libreria · Michele")
+        val manifest = SharePackages(context, marco).inspect(Uri.fromFile(pack))!!
+        assertEquals(4, manifest.songs.size)
+        assertEquals(1, manifest.songs.sumOf { it.documents.size }) // the shared PDF once
+        var lastProgress = 0 to 0
+        val result = SharePackages(context, marco).import(Uri.fromFile(pack)) { done, total -> lastProgress = done to total }
+        assertEquals(4, result.songs)
+        assertEquals(2, result.folders)
+        assertEquals(manifest.fileCount, lastProgress.second)
+        val lib = marco.library.value
+        assertEquals(setOf("Esercizi - Donna", "Esercizi - Uomo"), lib.folders.map { it.name }.toSet())
+        assertEquals(listOf("Esercizio 1 · Donna"), lib.folders.first { it.name == "Esercizi - Donna" }.songIds.map { lib.song(it)!!.title })
+        val versions = lib.songsTitled("Black and White")
+        assertEquals(2, versions.size)
+        assertTrue(versions.all { lib.documentsFor(it).size == 1 }) // both versions show the PDF
+        assertTrue(lib.songs.all { marco.songFile(it).exists() })
+
+        // Sent again (e.g. after adding songs): nothing is duplicated.
+        val again = SharePackages(context, marco).import(Uri.fromFile(pack))
+        assertEquals(0, again.songs)
+        assertEquals(4, marco.library.value.songs.size)
+        assertEquals(2, marco.library.value.folders.size)
+    }
+
+    @Test
     fun withoutTheBaseTakesBecomeRecordings() = runBlocking<Unit> {
         val michele = library("michele2")
         val newFriend = library("friend2")

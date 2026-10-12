@@ -26,14 +26,31 @@ data class PackageManifest(
     val format: Int = FORMAT,
     val sender: String = "",
     val createdAt: Long = 0,
+    /** One song shared from its page (format 1). */
     val song: PackageSong? = null,
+    /** A whole library: all the songs, in the order of the folders below (format 2). */
+    val songs: List<PackageSong> = emptyList(),
+    val folders: List<PackageFolder> = emptyList(),
     val recordings: List<PackageRecording> = emptyList(),
 ) {
+    /** All the songs, whatever the kind of package. */
+    val allSongs: List<PackageSong> get() = listOfNotNull(song) + songs
+
+    /** How many files follow the manifest (for progress). */
+    val fileCount: Int
+        get() = allSongs.sumOf { s ->
+            (if (s.audio != null) 1 else 0) + (if (s.stems != null) 1 else 0) + s.documents.size + s.takes.sumOf { 1 + (if (it.pitch != null) 1 else 0) }
+        } + recordings.sumOf { 1 + (if (it.pitch != null) 1 else 0) }
+
     companion object {
-        const val FORMAT = 1
+        const val FORMAT = 2
         const val NAME = "diapason.json"
     }
 }
+
+/** A folder (setlist) of a shared library: its name and its songs, by position in [PackageManifest.songs]. */
+@Serializable
+data class PackageFolder(val name: String, val songs: List<Int>)
 
 @Serializable
 data class PackageSong(
@@ -52,6 +69,9 @@ data class PackageSong(
     val loops: List<SavedLoop> = emptyList(),
     val documents: List<PackageDocument> = emptyList(),
     val takes: List<PackageTake> = emptyList(),
+    /** The useful part of the song (talk before or after cut away). */
+    val trimStartMs: Long = 0,
+    val trimEndMs: Long = 0,
 )
 
 @Serializable
@@ -84,6 +104,9 @@ data class PackageResult(
     val recordings: Int = 0,
     /** Takes that came without a base the user has: kept as recordings in the Voice tab. */
     val takesAsRecordings: Int = 0,
+    /** For a whole library: songs added and folders created or filled. */
+    val songs: Int = 0,
+    val folders: Int = 0,
 )
 
 /**
@@ -103,49 +126,85 @@ class SharePackages(context: Context, private val library: LibraryRepository) {
 
     /** Builds the package for [song]; returns the zip file, ready for the share sheet. */
     suspend fun exportSong(song: Song, choice: ShareChoice, sender: String): File = withContext(Dispatchers.IO) {
+        val files = LinkedHashMap<String, File>()
+        val documents = if (choice.documents) library.library.value.documentsFor(song) else emptyList()
+        val packSong = packSong(song, choice, documents, "", files)
+        write(PackageManifest(sender = sender.trim(), createdAt = System.currentTimeMillis(), song = packSong), files, song.title)
+    }
+
+    /**
+     * Builds a package with the whole library: every song with its audio, documents, loops, notes
+     * and takes, the folders in their order, and the recordings of the Voice tab.
+     */
+    suspend fun exportLibrary(withStems: Boolean, sender: String, title: String): File = withContext(Dispatchers.IO) {
         val lib = library.library.value
+        val files = LinkedHashMap<String, File>()
+        val songs = lib.songs.mapIndexed { i, song ->
+            val choice = ShareChoice(song.takes.map { it.id }.toSet(), documents = true, base = true, stems = withStems, loopsAndNotes = true)
+            // Each song's own documents: one shared by versions of a song is sent once.
+            packSong(song, choice, song.documents, "songs/$i/", files)
+        }
+        val index = lib.songs.withIndex().associate { (i, s) -> s.id to i }
+        val folders = lib.folders.map { f -> PackageFolder(f.name, f.songIds.mapNotNull { index[it] }) }
+        val recordings = lib.recordings.mapIndexed { i, r -> packRecording(r, "recordings/$i", files) }
+        val manifest = PackageManifest(
+            sender = sender.trim(),
+            createdAt = System.currentTimeMillis(),
+            songs = songs,
+            folders = folders,
+            recordings = recordings,
+        )
+        write(manifest, files, title)
+    }
+
+    private fun packSong(song: Song, choice: ShareChoice, documents: List<SongDocument>, prefix: String, files: MutableMap<String, File>): PackageSong {
         val audio = library.songFile(song)
         val stems = library.stemsFile(song).takeIf { choice.stems }
-        val documents = if (choice.documents) lib.documentsFor(song) else emptyList()
         val takes = song.takes.filter { it.id in choice.takeIds }
-        val files = LinkedHashMap<String, File>()
-        val packSong = PackageSong(
+        return PackageSong(
             title = song.title,
             artist = song.artist,
             date = song.date,
             durationMs = song.durationMs,
             audioHash = sha1(audio),
-            audio = if (choice.base) "audio/song.${audio.extension}".also { files[it] = audio } else null,
-            stems = stems?.let { "audio/stems.flac".also { p -> files[p] = it } },
+            audio = if (choice.base) "${prefix}audio/song.${audio.extension}".also { files[it] = audio } else null,
+            stems = stems?.let { "${prefix}audio/stems.flac".also { p -> files[p] = it } },
             voiceScore = song.voiceScore.takeIf { stems != null },
             notes = if (choice.loopsAndNotes) song.notes else "",
             loops = if (choice.loopsAndNotes) song.loops else emptyList(),
             documents = documents.mapIndexed { i, d ->
                 val file = library.documentFile(d)
-                val path = "documents/$i.${file.extension}"
+                val path = "${prefix}documents/$i.${file.extension}"
                 files[path] = file
                 PackageDocument(d.name, path, d.isPdf, sha1(file))
             },
             takes = takes.mapIndexed { i, t ->
                 val file = library.takeFile(t)
-                val path = "takes/$i.${file.extension}"
+                val path = "${prefix}takes/$i.${file.extension}"
                 files[path] = file
-                val pitch = PitchTrack.fileFor(file).takeIf { it.exists() }?.let { "takes/$i.pitch".also { p -> files[p] = it } }
+                val pitch = PitchTrack.fileFor(file).takeIf { it.exists() }?.let { "${prefix}takes/$i.pitch".also { p -> files[p] = it } }
                 PackageTake(t, path, pitch)
             },
+            trimStartMs = song.trimStartMs,
+            trimEndMs = song.trimEndMs,
         )
-        write(PackageManifest(sender = sender.trim(), createdAt = System.currentTimeMillis(), song = packSong), files, song.title)
+    }
+
+    private fun packRecording(recording: Recording, path: String, files: MutableMap<String, File>): PackageRecording {
+        val file = library.recordingFile(recording)
+        val audioPath = "$path.${file.extension}"
+        files[audioPath] = file
+        val pitch = PitchTrack.fileFor(file).takeIf { it.exists() }?.let { "$path.pitch".also { p -> files[p] = it } }
+        return PackageRecording(recording, audioPath, pitch)
     }
 
     /** Builds a package with one recording of the Voice tab. */
     suspend fun exportRecording(recording: Recording, sender: String): File = withContext(Dispatchers.IO) {
-        val file = library.recordingFile(recording)
-        val files = linkedMapOf("recordings/0.${file.extension}" to file)
-        val pitch = PitchTrack.fileFor(file).takeIf { it.exists() }?.let { "recordings/0.pitch".also { p -> files[p] = it } }
+        val files = LinkedHashMap<String, File>()
         val manifest = PackageManifest(
             sender = sender.trim(),
             createdAt = System.currentTimeMillis(),
-            recordings = listOf(PackageRecording(recording, "recordings/0.${file.extension}", pitch)),
+            recordings = listOf(packRecording(recording, "recordings/0", files)),
         )
         write(manifest, files, recording.title.ifBlank { "Diapason" })
     }
@@ -188,14 +247,18 @@ class SharePackages(context: Context, private val library: LibraryRepository) {
         }
     }
 
-    /** Adds the contents of the package at [uri] to the library. */
-    suspend fun import(uri: Uri): PackageResult = withContext(Dispatchers.IO) {
+    /**
+     * Adds the contents of the package at [uri] to the library. [onProgress] gets the files
+     * unpacked so far and how many there are (a whole library takes a while).
+     */
+    suspend fun import(uri: Uri, onProgress: (Int, Int) -> Unit = { _, _ -> }): PackageResult = withContext(Dispatchers.IO) {
         val dir = File(incomingDir, LibraryRepository.newId())
         try {
-            val manifest = appContext.contentResolver.openInputStream(uri)?.use { extract(it, dir) }
+            val manifest = appContext.contentResolver.openInputStream(uri)?.use { extract(it, dir, onProgress) }
                 ?: throw IOException("Cannot read the package")
             var result = PackageResult(sender = manifest.sender)
             manifest.song?.let { result = importSong(it, manifest.sender, dir, result) }
+            if (manifest.songs.isNotEmpty()) result = importLibrary(manifest, dir, result)
             for (r in manifest.recordings) {
                 if (importRecording(r.recording, File(dir, r.path), r.pitch?.let { File(dir, it) }, manifest.sender)) {
                     result = result.copy(recordings = result.recordings + 1)
@@ -208,10 +271,11 @@ class SharePackages(context: Context, private val library: LibraryRepository) {
     }
 
     /** Unzips into [dir], refusing names that would escape it. Returns the manifest. */
-    private fun extract(input: InputStream, dir: File): PackageManifest {
+    private fun extract(input: InputStream, dir: File, onProgress: (Int, Int) -> Unit): PackageManifest {
         dir.mkdirs()
         var manifest: PackageManifest? = null
         val root = dir.canonicalPath + File.separator
+        var done = 0
         ZipInputStream(input.buffered(256 * 1024)).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
@@ -220,6 +284,7 @@ class SharePackages(context: Context, private val library: LibraryRepository) {
                     manifest = json.decodeFromString(PackageManifest.serializer(), zip.readBytes().decodeToString())
                     continue
                 }
+                manifest?.let { onProgress(done++, it.fileCount) }
                 val target = File(dir, entry.name)
                 if (!target.canonicalPath.startsWith(root)) throw IOException("Bad entry ${entry.name}")
                 target.parentFile?.mkdirs()
@@ -227,6 +292,34 @@ class SharePackages(context: Context, private val library: LibraryRepository) {
             }
         }
         return manifest?.takeIf { it.format <= PackageManifest.FORMAT } ?: throw IOException("Not a Diapason package")
+    }
+
+    /** A whole library: every song (those the user has already are recognised), then the folders. */
+    private suspend fun importLibrary(manifest: PackageManifest, dir: File, start: PackageResult): PackageResult {
+        var result = start
+        val ids = ArrayList<String?>()
+        var newSongs = 0
+        for (pack in manifest.songs) {
+            val r = importSong(pack, manifest.sender, dir, PackageResult(sender = manifest.sender))
+            ids += r.songId
+            if (r.newSong) newSongs++
+            result = result.copy(
+                takes = result.takes + r.takes,
+                documents = result.documents + r.documents,
+                takesAsRecordings = result.takesAsRecordings + r.takesAsRecordings,
+            )
+        }
+        var folders = 0
+        for (f in manifest.folders) {
+            val songIds = f.songs.mapNotNull { ids.getOrNull(it) }
+            if (songIds.isEmpty()) continue
+            val existing = library.library.value.folders.firstOrNull { it.name.equals(f.name, ignoreCase = true) }
+            val folderId = existing?.id ?: library.createFolder(f.name)
+            val before = library.library.value.folders.first { it.id == folderId }.songIds
+            library.addSongsToFolder(folderId, songIds)
+            if (library.library.value.folders.first { it.id == folderId }.songIds != before) folders++
+        }
+        return result.copy(songs = newSongs, folders = folders)
     }
 
     private suspend fun importSong(pack: PackageSong, sender: String, dir: File, start: PackageResult): PackageResult {
@@ -248,6 +341,8 @@ class SharePackages(context: Context, private val library: LibraryRepository) {
                 durationMs = pack.durationMs,
                 addedAt = now,
                 date = pack.date.takeIf { it > 0 } ?: now,
+                trimStartMs = pack.trimStartMs,
+                trimEndMs = pack.trimEndMs,
                 trimReviewed = true,
             )
             library.edit { it.copy(songs = it.songs + created) }

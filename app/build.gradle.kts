@@ -13,15 +13,17 @@ android {
         applicationId = "it.michele.diapason"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
             // `-Pabi=arm64-v8a` builds the native engine for one phone type only: much faster
             // and lighter during development. Without it, all supported phones are covered.
             val onlyAbi = providers.gradleProperty("abi").orNull
-            abiFilters += onlyAbi?.let { listOf(it) } ?: listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            // -Pabi=arm64-v8a (or a comma list) builds only those phone types. By default: every
+            // Android phone (64- and 32-bit ARM); x86_64 is only for emulators and Chromebooks.
+            abiFilters += onlyAbi?.split(",")?.map { it.trim() } ?: listOf("arm64-v8a", "armeabi-v7a")
         }
         externalNativeBuild {
             cmake {
@@ -31,13 +33,25 @@ android {
         }
     }
 
+    // The key every copy of the app is signed with. Updates install over a friend's copy only if
+    // signed with the same key, so it is kept outside the repo, with a backup (see README).
+    val diapasonKey = File(System.getProperty("user.home"), "Documents/Diapason-chiave-firma/diapason.keystore")
+    signingConfigs {
+        create("diapason") {
+            storeFile = diapasonKey
+            // The standard Android debug-key passwords: this key was created as a debug key.
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Personal app: sign the release build with the debug key so it installs directly.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (diapasonKey.exists()) "diapason" else "debug")
         }
     }
 
