@@ -57,6 +57,10 @@ data class PlayerUiState(
     val speed: Double = 1.0,
     val semitones: Int = 0,
     val cents: Int = 0,
+    /** The song plays from its separated voice/base file, mixed with these volumes. */
+    val hasStems: Boolean = false,
+    val voiceVolume: Float = 1f,
+    val baseVolume: Float = 1f,
     /** A and B markers; the loop is active only when [loopEnabled] is true and both are set. */
     val loopA: Long? = null,
     val loopB: Long? = null,
@@ -81,6 +85,7 @@ class PlayerEngine private constructor(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     val stretch = StretchAudioProcessor()
+    val stemMix = StemMixAudioProcessor()
     val player: ExoPlayer
 
     private val _state = MutableStateFlow(PlayerUiState())
@@ -99,7 +104,7 @@ class PlayerEngine private constructor(context: Context) {
                 enableFloatOutput: Boolean,
                 enableAudioOutputPlaybackParams: Boolean,
             ): AudioSink = DefaultAudioSink.Builder(context)
-                .setAudioProcessorChain(StretchProcessorChain(stretch))
+                .setAudioProcessorChain(StretchProcessorChain(stemMix, stretch))
                 // A short output buffer makes speed/pitch changes audible quickly.
                 .setAudioOutputProvider(
                     AudioTrackAudioOutputProvider.Builder(context)
@@ -174,7 +179,8 @@ class PlayerEngine private constructor(context: Context) {
             return
         }
         savePosition()
-        val uri = Uri.fromFile(library.songFile(song))
+        val stems = library.stemsFile(song)
+        val uri = Uri.fromFile(stems ?: library.songFile(song))
         val item = MediaItem.Builder()
             .setUri(uri)
             .setMediaId(song.id)
@@ -194,12 +200,46 @@ class PlayerEngine private constructor(context: Context) {
             speed = song.speed,
             semitones = song.semitones,
             cents = song.cents,
+            hasStems = stems != null,
+            voiceVolume = song.voiceVolume,
+            baseVolume = song.baseVolume,
         )
+        stemMix.voiceGain = song.voiceVolume
+        stemMix.baseGain = song.baseVolume
         stretch.speed = song.speed
         stretch.pitchScale = song.pitchScale
         val resumeAt = song.lastPositionMs.takeIf { song.durationMs == 0L || it < song.durationMs - 2_000 } ?: 0
         player.setMediaItem(item, resumeAt)
         player.prepare()
+    }
+
+    /**
+     * Switches between the original file and the separated one when stems appear or are deleted,
+     * keeping the position and whether it was playing.
+     */
+    fun refreshStems(song: Song) {
+        if (_state.value.songId != song.id) return
+        val hasStems = library.stemsFile(song) != null
+        if (hasStems == _state.value.hasStems) return
+        val position = positionMs
+        val wasPlaying = player.isPlaying
+        val before = _state.value
+        _state.update { it.copy(songId = null) } // force open() to reload
+        open(song.copy(lastPositionMs = position))
+        // Keep the A-B loop the user had set.
+        _state.update { it.copy(loopA = before.loopA, loopB = before.loopB, loopEnabled = before.loopEnabled) }
+        refreshLoop()
+        if (wasPlaying) player.play()
+    }
+
+    /** Mixer of a separated song: volumes 0..1. */
+    fun setStemVolumes(voice: Float, base: Float) {
+        val v = voice.coerceIn(0f, 1f)
+        val b = base.coerceIn(0f, 1f)
+        stemMix.voiceGain = v
+        stemMix.baseGain = b
+        _state.update { it.copy(voiceVolume = v, baseVolume = b) }
+        persistSongSettings()
     }
 
     /** Stops and forgets the current song (e.g. when it is deleted). */
@@ -262,7 +302,9 @@ class PlayerEngine private constructor(context: Context) {
             delay(600)
             val s = _state.value
             val id = s.songId ?: return@launch
-            library.updateSong(id) { it.copy(speed = s.speed, semitones = s.semitones, cents = s.cents) }
+            library.updateSong(id) {
+                it.copy(speed = s.speed, semitones = s.semitones, cents = s.cents, voiceVolume = s.voiceVolume, baseVolume = s.baseVolume)
+            }
         }
     }
 
@@ -396,8 +438,12 @@ class PlayerEngine private constructor(context: Context) {
  * stays 1.0; the position it reports is corrected through [StretchAudioProcessor.mediaDurationUs].
  */
 @OptIn(UnstableApi::class)
-private class StretchProcessorChain(private val processor: StretchAudioProcessor) : AudioProcessorChain {
-    override fun getAudioProcessors(): Array<AudioProcessor> = arrayOf(processor)
+private class StretchProcessorChain(
+    private val stemMix: StemMixAudioProcessor,
+    private val processor: StretchAudioProcessor,
+) : AudioProcessorChain {
+    // The stem mixer runs first, so the stretcher only works on two channels.
+    override fun getAudioProcessors(): Array<AudioProcessor> = arrayOf(stemMix, processor)
     override fun applyPlaybackParameters(playbackParameters: PlaybackParameters) = PlaybackParameters.DEFAULT
     override fun applySkipSilenceEnabled(skipSilenceEnabled: Boolean) = false
     override fun getMediaDuration(playoutDuration: Long) = processor.mediaDurationUs(playoutDuration)

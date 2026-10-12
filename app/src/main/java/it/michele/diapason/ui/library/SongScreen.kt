@@ -38,6 +38,9 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,6 +70,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.michele.diapason.audio.player.LoopRange
+import it.michele.diapason.audio.player.PlayerUiState
+import it.michele.diapason.audio.separation.SeparationService
 import it.michele.diapason.audio.recorder.TakeState
 import it.michele.diapason.library.SavedLoop
 import it.michele.diapason.library.Song
@@ -171,6 +176,8 @@ fun SongScreen(vm: LibraryViewModel, song: Song, onBack: () -> Unit) {
             SpeedCard(player.speed, vm.engine::setSpeed)
             Spacer(Modifier.height(12.dp))
             PitchCard(player.semitones, player.cents, vm.engine::setPitch)
+            Spacer(Modifier.height(12.dp))
+            SeparationCard(vm, song, player)
 
             Spacer(Modifier.height(12.dp))
             PrimaryTabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background) {
@@ -244,6 +251,113 @@ fun SongScreen(vm: LibraryViewModel, song: Song, onBack: () -> Unit) {
             onDismiss = { dialog = null },
             onConfirm = { vm.deleteTake(song, d.take.id); dialog = null },
         )
+    }
+}
+
+/** Voice/base separation: start it, follow it, then mix the two parts. */
+@Composable
+private fun SeparationCard(vm: LibraryViewModel, song: Song, player: PlayerUiState) {
+    val separation by vm.separation.state.collectAsStateWithLifecycle()
+    var confirmDelete by remember { mutableStateOf(false) }
+    // When the separated file appears (or is deleted), the player switches to it seamlessly.
+    LaunchedEffect(song.stemsFileName) { vm.engine.refreshStems(song) }
+
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Voce e base",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                if (song.stemsFileName != null) {
+                    TextButton(onClick = { confirmDelete = true }) { Text("Elimina separazione") }
+                }
+            }
+            val running = separation.step
+            when {
+                separation.songId == song.id && running != null -> {
+                    val (text, progress) = SeparationService.describe(running)
+                    Text(text)
+                    if (progress >= 0) {
+                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                    } else {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                    Text(
+                        "Puoi usare il telefono o spegnere lo schermo: la separazione continua da sola.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(onClick = vm::cancelSeparation) { Text("Annulla") }
+                }
+                song.stemsFileName != null -> {
+                    StemSlider("Voce", player.voiceVolume) { vm.engine.setStemVolumes(it, player.baseVolume) }
+                    StemSlider("Base", player.baseVolume) { vm.engine.setStemVolumes(player.voiceVolume, it) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(Triple("Tutto", 1f, 1f), Triple("Solo base", 0f, 1f), Triple("Solo voce", 1f, 0f)).forEach { (label, v, b) ->
+                            FilterChip(
+                                selected = player.voiceVolume == v && player.baseVolume == b,
+                                onClick = { vm.engine.setStemVolumes(v, b) },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                }
+                running != null -> Text(
+                    "Sto separando un altro brano: quando ha finito puoi separare anche questo.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                else -> {
+                    Text(
+                        "L'intelligenza artificiale divide la voce dalla musica: togli la voce per cantarci sopra, " +
+                            "oppure ascolta solo la voce per impararla.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    separation.error?.takeIf { it.first == song.id }?.let { (_, message) ->
+                        Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                    FilledTonalButton(onClick = { vm.startSeparation(song) }) { Text("Separa voce e base") }
+                    Text(
+                        if (vm.separation.models.isReady) {
+                            "Richiede alcuni minuti; il telefono lavora molto: meglio se è in carica."
+                        } else {
+                            "La prima volta scarica il modello (67 MB, meglio con il Wi-Fi). Poi richiede alcuni minuti per brano."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+
+    if (confirmDelete) {
+        val mb = vm.stemsSizeBytes(song) / 1_000_000
+        ConfirmDialog(
+            title = "Eliminare la separazione?",
+            message = "Liberi $mb MB. Il brano originale resta; potrai separarlo di nuovo quando vuoi.",
+            onDismiss = { confirmDelete = false },
+            onConfirm = {
+                confirmDelete = false
+                vm.deleteStems(song)
+            },
+        )
+    }
+}
+
+@Composable
+private fun StemSlider(label: String, value: Float, onChange: (Float) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, modifier = Modifier.width(56.dp))
+        Slider(value = value, onValueChange = onChange, modifier = Modifier.weight(1f))
+        Text("${(value * 100).roundToInt()}%", modifier = Modifier.width(48.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
     }
 }
 

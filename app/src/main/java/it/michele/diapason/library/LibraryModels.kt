@@ -37,6 +37,11 @@ data class Song(
     val notes: String = "",
     val loops: List<SavedLoop> = emptyList(),
     val takes: List<Take> = emptyList(),
+    /** Voice and base separated by the AI model (4-channel file), if done. */
+    val stemsFileName: String? = null,
+    /** Mixer volumes (0..1) used when the song has stems. */
+    val voiceVolume: Float = 1f,
+    val baseVolume: Float = 1f,
 ) {
     val pitchScale: Double get() = pitchScale(semitones, cents)
 }

@@ -134,9 +134,19 @@ class LibraryRepository private constructor(context: Context) {
         }
         withContext(Dispatchers.IO) {
             songFile(song).delete()
+            song.stemsFileName?.let { File(audioDir, it).delete() }
             File(waveformDir, "${song.id}.bin").delete()
             song.takes.forEach { takeFile(it).delete() }
         }
+    }
+
+    fun stemsFile(song: Song): File? = song.stemsFileName?.let { File(audioDir, it) }?.takeIf { it.exists() }
+
+    /** Deletes the separated voice/base file to free space; the song itself stays. */
+    suspend fun deleteStems(songId: String) {
+        val file = _library.value.song(songId)?.let(::stemsFile)
+        updateSong(songId) { it.copy(stemsFileName = null) }
+        withContext(Dispatchers.IO) { file?.delete() }
     }
 
     suspend fun deleteTake(songId: String, takeId: String) {

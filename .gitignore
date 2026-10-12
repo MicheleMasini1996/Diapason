@@ -9,3 +9,6 @@ captures/
 *.apk
 !dist/*.apk
 .claude/
+
+# MUSDB18 excerpts (research licence): generated locally, not versioned.
+app/src/androidTest/assets/separation/

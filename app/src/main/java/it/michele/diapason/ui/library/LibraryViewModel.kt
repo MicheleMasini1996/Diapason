@@ -9,6 +9,7 @@ import it.michele.diapason.audio.player.LoopRange
 import it.michele.diapason.audio.player.PlayerEngine
 import it.michele.diapason.audio.player.Waveform
 import it.michele.diapason.audio.recorder.TakeController
+import it.michele.diapason.audio.separation.SeparationManager
 import it.michele.diapason.library.Library
 import it.michele.diapason.library.LibraryRepository
 import it.michele.diapason.library.SavedLoop
@@ -39,6 +40,7 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
     val repository = LibraryRepository.get(app)
     val engine = PlayerEngine.get(app)
     val takes = TakeController.get(app)
+    val separation = SeparationManager.get(app)
 
     val library: StateFlow<Library> = repository.library
     val loaded: StateFlow<Boolean> = repository.loaded
@@ -238,6 +240,21 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
             repository.deleteTake(song.id, takeId)
         }
     }
+
+    // --- voice / base separation ---
+
+    fun startSeparation(song: Song) = separation.start(song)
+
+    fun cancelSeparation() = separation.cancel()
+
+    fun deleteStems(song: Song) {
+        viewModelScope.launch {
+            repository.deleteStems(song.id)
+            engine.refreshStems(song.copy(stemsFileName = null))
+        }
+    }
+
+    fun stemsSizeBytes(song: Song): Long = repository.stemsFile(song)?.length() ?: 0L
 
     suspend fun waveform(song: Song): FloatArray? =
         Waveform.load(repository.songFile(song), File(repository.waveformDir, "${song.id}.bin"))
