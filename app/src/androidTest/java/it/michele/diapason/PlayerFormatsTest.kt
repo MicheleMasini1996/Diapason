@@ -9,10 +9,14 @@ import androidx.media3.common.Player
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import it.michele.diapason.audio.player.PlayerEngine
+import it.michele.diapason.audio.recorder.FlacEncoder
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import kotlin.math.PI
+import kotlin.math.sin
 
 /**
  * Plays a short file in every supported format through the real player (Android decoders and
@@ -67,6 +71,27 @@ class PlayerFormatsTest {
             e != null -> "error ${e.errorCodeName}: ${e.cause?.message}"
             position <= 1_000 -> "did not advance (position $position ms)"
             else -> null
+        }
+    }
+
+    /** A separated song: one 4-channel FLAC (base L/R, voice L/R), as the separation writes it. */
+    @Test
+    fun separatedSongPlays() {
+        val file = File(appContext.cacheDir, "stems-play-test.stems.flac")
+        val rate = 44_100
+        val encoder = FlacEncoder(file, rate, channels = 4, bitsPerSample = 16)
+        val frames = rate * 4
+        val buffer = FloatArray(frames * 4) { k -> (0.3 * sin(2 * PI * (220.0 + 110 * (k % 4)) * (k / 4) / rate)).toFloat() }
+        encoder.write(buffer, frames)
+        encoder.close()
+        try {
+            for (speed in listOf(1.0, 0.75)) {
+                val problem = play(file, speed)
+                Log.i("DiapasonFormats", "4-channel stems @ ${(speed * 100).toInt()}% -> ${problem ?: "OK"}")
+                assertNull(problem)
+            }
+        } finally {
+            file.delete()
         }
     }
 

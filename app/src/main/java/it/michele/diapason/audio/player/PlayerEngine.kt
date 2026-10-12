@@ -8,6 +8,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -21,6 +22,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import it.michele.diapason.R
 import it.michele.diapason.data.SettingsRepository
 import it.michele.diapason.library.LibraryRepository
@@ -119,6 +121,11 @@ class PlayerEngine private constructor(context: Context) {
                 )
                 .build()
         }.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+            // FLAC always goes to FFmpeg: some phones' decoders (e.g. Samsung's) accept the
+            // 4-channel file of a separated song but never output any sound.
+            .setMediaCodecSelector { mimeType, secure, tunneling ->
+                if (mimeType == MimeTypes.AUDIO_FLAC) emptyList() else MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType, secure, tunneling)
+            }
 
         player = ExoPlayer.Builder(appContext, renderersFactory)
             .setAudioAttributes(
