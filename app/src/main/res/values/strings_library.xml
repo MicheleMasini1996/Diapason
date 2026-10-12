@@ -78,7 +78,7 @@
     <string name="library_badge_stems">voice separated</string>
     <string name="library_badge_speed">speed</string>
     <string name="library_options">Options</string>
-    <string name="library_edit_title_artist">Edit title and artist</string>
+    <string name="library_edit_title_artist">Title, artist, date</string>
     <string name="library_folders_menu">Folders…</string>
     <string name="library_remove_from">Remove from \"%1$s\"</string>
     <string name="library_delete">Delete</string>
@@ -96,8 +96,6 @@
     <string name="library_delete_folder_title">Delete the folder?</string>
     <string name="library_delete_folder_msg">The songs stay in the library: only the folder \"%1$s\" is deleted.</string>
     <string name="library_edit_song">Edit song</string>
-    <string name="library_field_title">Title</string>
-    <string name="library_field_artist">Artist</string>
     <string name="library_delete_song_title">Delete the song?</string>
     <string name="library_delete_song_msg">\"%1$s\" will be removed from the library together with its loops, notes and takes. The original file on the phone is not touched.</string>
     <plurals name="library_delete_songs_title">
@@ -122,4 +120,10 @@
     <string name="folder_picker_empty">The Library is empty: import songs with \"From phone\".</string>
     <string name="folder_search">Search</string>
     <string name="folder_already_in">already in the folder</string>
+    <string name="library_show_versions">Show the versions</string>
+    <string name="library_hide_versions">Hide the versions</string>
+    <plurals name="library_versions">
+        <item quantity="one">%d version</item>
+        <item quantity="other">%d versions</item>
+    </plurals>
 </resources>

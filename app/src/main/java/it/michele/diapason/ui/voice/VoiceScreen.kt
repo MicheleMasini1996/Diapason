@@ -50,6 +50,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import it.michele.diapason.R
 import it.michele.diapason.audio.pitch.NoteFormat
 import it.michele.diapason.audio.pitch.NoteMath
+import it.michele.diapason.ui.components.DetailsDialog
 import it.michele.diapason.ui.components.ConfirmDialog
 import it.michele.diapason.ui.components.KeepScreenOn
 import it.michele.diapason.ui.components.MicPermissionGate
@@ -87,10 +88,13 @@ fun VoiceScreen(onOpenSettings: () -> Unit) {
         val justSaved by recordings.justSaved.collectAsStateWithLifecycle()
         val library by recordings.library.collectAsStateWithLifecycle()
         library.recordings.firstOrNull { it.id == justSaved }?.let { recording ->
-            RecordingDetailsDialog(
-                recording = recording,
-                justRecorded = true,
+            DetailsDialog(
+                heading = stringResource(R.string.recordings_what_did_you_sing),
+                initialTitle = recording.title,
+                initialArtist = recording.artist,
+                initialDate = recording.date,
                 suggestions = recordings::suggestions,
+                dismissText = stringResource(R.string.recordings_later),
                 onDismiss = recordings::titleAsked,
                 onSave = { title, artist, date ->
                     recordings.setDetails(recording, title, artist, date)

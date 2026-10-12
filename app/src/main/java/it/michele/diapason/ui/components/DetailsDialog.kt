@@ -1,4 +1,4 @@
-package it.michele.diapason.ui.voice
+package it.michele.diapason.ui.components
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -43,29 +43,33 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import it.michele.diapason.R
-import it.michele.diapason.library.Recording
 import java.text.DateFormat
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.Date
 
+/** A title (and artist) offered while typing. */
+data class TitleSuggestion(val title: String, val artist: String)
+
 /**
- * Title, artist and date of a recording. Typing the title offers songs of the Library and
- * earlier titles; picking one fills the artist too.
+ * Title, artist and date of a recording or of a version of a song. Typing the title offers
+ * matching titles; picking one fills the artist too.
  */
 @Composable
-fun RecordingDetailsDialog(
-    recording: Recording,
-    /** True right after REC: the user can answer later. */
-    justRecorded: Boolean,
+fun DetailsDialog(
+    heading: String,
+    initialTitle: String,
+    initialArtist: String,
+    initialDate: Long,
     suggestions: (String) -> List<TitleSuggestion>,
     onDismiss: () -> Unit,
     onSave: (title: String, artist: String, date: Long) -> Unit,
+    dismissText: String = stringResource(R.string.common_cancel),
 ) {
-    var title by remember { mutableStateOf(TextFieldValue(recording.title, TextRange(0, recording.title.length))) }
-    var artist by remember { mutableStateOf(recording.artist) }
-    var date by remember { mutableLongStateOf(recording.date.takeIf { it > 0 } ?: recording.createdAt) }
+    var title by remember { mutableStateOf(TextFieldValue(initialTitle, TextRange(0, initialTitle.length))) }
+    var artist by remember { mutableStateOf(initialArtist) }
+    var date by remember { mutableLongStateOf(initialDate) }
     var pickingDate by remember { mutableStateOf(false) }
     val offered = remember(title.text) { suggestions(title.text) }
     val focus = remember { FocusRequester() }
@@ -73,13 +77,13 @@ fun RecordingDetailsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(if (justRecorded) R.string.recordings_what_did_you_sing else R.string.recordings_details_title)) },
+        title = { Text(heading) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text(stringResource(R.string.recordings_song_title)) },
+                    label = { Text(stringResource(R.string.common_song_title)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     modifier = Modifier
@@ -121,7 +125,7 @@ fun RecordingDetailsDialog(
                 OutlinedTextField(
                     value = artist,
                     onValueChange = { artist = it },
-                    label = { Text(stringResource(R.string.recordings_artist)) },
+                    label = { Text(stringResource(R.string.common_artist)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                     modifier = Modifier
@@ -131,7 +135,7 @@ fun RecordingDetailsDialog(
                 TextButton(onClick = { pickingDate = true }, modifier = Modifier.padding(top = 8.dp)) {
                     Icon(Icons.Outlined.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.recordings_date, DateFormat.getDateInstance(DateFormat.LONG).format(Date(date))))
+                    Text(stringResource(R.string.common_date, DateFormat.getDateInstance(DateFormat.LONG).format(Date(date))))
                 }
             }
         },
@@ -140,7 +144,7 @@ fun RecordingDetailsDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(if (justRecorded) R.string.recordings_later else R.string.common_cancel))
+                Text(dismissText)
             }
         },
     )

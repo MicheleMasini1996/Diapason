@@ -84,7 +84,7 @@
     <string name="library_badge_stems">voce separata</string>
     <string name="library_badge_speed">velocità</string>
     <string name="library_options">Opzioni</string>
-    <string name="library_edit_title_artist">Modifica titolo e artista</string>
+    <string name="library_edit_title_artist">Titolo, artista, data</string>
     <string name="library_folders_menu">Cartelle…</string>
     <string name="library_remove_from">Togli da \"%1$s\"</string>
     <string name="library_delete">Elimina</string>
@@ -102,8 +102,6 @@
     <string name="library_delete_folder_title">Eliminare la cartella?</string>
     <string name="library_delete_folder_msg">I brani restano nella libreria: viene eliminata solo la cartella \"%1$s\".</string>
     <string name="library_edit_song">Modifica brano</string>
-    <string name="library_field_title">Titolo</string>
-    <string name="library_field_artist">Artista</string>
     <string name="library_delete_song_title">Eliminare il brano?</string>
     <string name="library_delete_song_msg">\"%1$s\" verrà tolto dalla libreria insieme a loop, note e registrazioni. Il file originale sul telefono non viene toccato.</string>
     <plurals name="library_delete_songs_title">
@@ -130,4 +128,11 @@
     <string name="folder_picker_empty">La Libreria è vuota: importa dei brani con \"Dal telefono\".</string>
     <string name="folder_search">Cerca</string>
     <string name="folder_already_in">già nella cartella</string>
+    <string name="library_show_versions">Mostra le versioni</string>
+    <string name="library_hide_versions">Nascondi le versioni</string>
+    <plurals name="library_versions">
+        <item quantity="one">%d versione</item>
+        <item quantity="many">%d versioni</item>
+        <item quantity="other">%d versioni</item>
+    </plurals>
 </resources>

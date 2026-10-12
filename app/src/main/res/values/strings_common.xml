@@ -9,4 +9,7 @@
     <string name="common_done">Done</string>
     <string name="common_share_chooser">Share \"%1$s\"</string>
     <string name="common_share_default_name">Recording</string>
+    <string name="common_song_title">Song title</string>
+    <string name="common_artist">Artist</string>
+    <string name="common_date">Date: %1$s</string>
 </resources>

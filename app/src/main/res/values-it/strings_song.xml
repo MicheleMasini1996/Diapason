@@ -9,13 +9,11 @@
 
     <!-- Tabs -->
     <string name="song_tab_loops">Loop (%1$d)</string>
-    <string name="song_tab_takes">Registra (%1$d)</string>
+    <string name="song_tab_takes">Prese (%1$d)</string>
     <string name="song_tab_notes">Note</string>
 
     <!-- Dialogs -->
     <string name="song_edit_title">Modifica brano</string>
-    <string name="song_field_title">Titolo</string>
-    <string name="song_field_artist">Artista</string>
     <string name="song_field_name">Nome</string>
     <string name="song_delete_title">Eliminare il brano?</string>
     <string name="song_delete_message">\"%1$s\" verrà tolto dalla libreria insieme a loop, note e registrazioni.</string>
@@ -110,4 +108,8 @@
     <string name="player_increase">Aumenta %1$s</string>
     <string name="player_marker_set">Metti %1$s qui</string>
     <string name="player_marker_remove">Togli %1$s</string>
+    <string name="song_voice_notes">Note della voce</string>
+    <string name="song_voice_notes_reading">Leggo le note della voce…</string>
+    <string name="song_voice_notes_none">Nessuna nota cantata trovata nella voce.</string>
+    <string name="song_versions">Versioni</string>
 </resources>

@@ -61,6 +61,19 @@ class LibraryRepository private constructor(context: Context) {
                 _library.value = readIndex()
                 _loaded.value = true
             }
+            fillVersionDates()
+        }
+    }
+
+    /** Songs imported before versions had a date get one, once. */
+    private suspend fun fillVersionDates() {
+        val missing = _library.value.songs.filter { it.date == 0L }
+        if (missing.isEmpty()) return
+        val dates = missing.associate { song ->
+            song.id to versionDate(listOf(song.originalName, song.title), readTags(songFile(song)).recordedAt, song.addedAt)
+        }
+        edit { lib ->
+            lib.copy(songs = lib.songs.map { s -> dates[s.id]?.takeIf { s.date == 0L }?.let { s.copy(date = it) } ?: s })
         }
     }
 
@@ -111,6 +124,7 @@ class LibraryRepository private constructor(context: Context) {
         }
 
         val tags = readTags(target)
+        val now = System.currentTimeMillis()
         val song = Song(
             id = id,
             title = tags.title ?: displayName.substringBeforeLast('.').ifBlank { displayName },
@@ -118,7 +132,8 @@ class LibraryRepository private constructor(context: Context) {
             fileName = target.name,
             originalName = displayName,
             durationMs = tags.durationMs,
-            addedAt = System.currentTimeMillis(),
+            addedAt = now,
+            date = versionDate(listOf(displayName), tags.recordedAt, now),
         )
         edit { lib ->
             val folders = if (folderId == null) lib.folders else lib.folders.map {
@@ -143,7 +158,10 @@ class LibraryRepository private constructor(context: Context) {
         }
         withContext(Dispatchers.IO) {
             songFile(song).delete()
-            song.stemsFileName?.let { File(audioDir, it).delete() }
+            song.stemsFileName?.let {
+                File(audioDir, it).delete()
+                PitchTrack.fileFor(File(audioDir, it)).delete()
+            }
             File(waveformDir, "${song.id}.bin").delete()
             if (heir == null) song.documents.forEach { documentFile(it).delete() }
             song.takes.forEach {
@@ -159,7 +177,10 @@ class LibraryRepository private constructor(context: Context) {
     suspend fun deleteStems(songId: String) {
         val file = _library.value.song(songId)?.let(::stemsFile)
         updateSong(songId) { it.copy(stemsFileName = null) }
-        withContext(Dispatchers.IO) { file?.delete() }
+        withContext(Dispatchers.IO) {
+            file?.delete()
+            file?.let { PitchTrack.fileFor(it).delete() }
+        }
     }
 
     suspend fun deleteTake(songId: String, takeId: String) {
@@ -247,6 +268,7 @@ class LibraryRepository private constructor(context: Context) {
             originalName = recording.fileName,
             durationMs = recording.durationMs,
             addedAt = System.currentTimeMillis(),
+            date = recording.date,
         )
         edit { it.copy(songs = it.songs + song) }
         song
@@ -318,7 +340,7 @@ class LibraryRepository private constructor(context: Context) {
         null
     } ?: uri.takeIf { it.scheme == "file" }?.lastPathSegment
 
-    private class Tags(val title: String?, val artist: String?, val durationMs: Long)
+    private class Tags(val title: String?, val artist: String?, val durationMs: Long, val recordedAt: Long? = null)
 
     private fun readTags(file: File): Tags {
         val retriever = MediaMetadataRetriever()
@@ -328,6 +350,7 @@ class LibraryRepository private constructor(context: Context) {
                 title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() },
                 artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.takeIf { it.isNotBlank() },
                 durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0,
+                recordedAt = dateInTag(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)),
             )
         } catch (e: Exception) {
             // Formats Android cannot read (e.g. APE, WMA) still play through FFmpeg.

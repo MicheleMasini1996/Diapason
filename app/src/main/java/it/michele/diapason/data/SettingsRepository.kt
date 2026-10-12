@@ -37,6 +37,8 @@ data class AppSettings(
     val keepScreenOn: Boolean = true,
     /** File format of new recordings. */
     val recordingFormat: RecordingFormat = RecordingFormat.FLAC,
+    /** Song page: show the notes of the separated voice. */
+    val showVoiceNotes: Boolean = true,
 )
 
 class SettingsRepository private constructor(private val context: Context) {
@@ -58,6 +60,7 @@ class SettingsRepository private constructor(private val context: Context) {
             p[FORMANTS] = new.preserveFormants
             p[SCREEN_ON] = new.keepScreenOn
             p[REC_FORMAT] = new.recordingFormat.name
+            p[VOICE_NOTES] = new.showVoiceNotes
         }
     }
 
@@ -80,6 +83,7 @@ class SettingsRepository private constructor(private val context: Context) {
             highQualityStretch = p[HQ_STRETCH] ?: d.highQualityStretch,
             preserveFormants = p[FORMANTS] ?: d.preserveFormants,
             keepScreenOn = p[SCREEN_ON] ?: d.keepScreenOn,
+            showVoiceNotes = p[VOICE_NOTES] ?: d.showVoiceNotes,
             recordingFormat = enumOr(p[REC_FORMAT], d.recordingFormat),
         )
     }
@@ -95,6 +99,7 @@ class SettingsRepository private constructor(private val context: Context) {
         private val HQ_STRETCH = booleanPreferencesKey("hq_stretch")
         private val FORMANTS = booleanPreferencesKey("preserve_formants")
         private val SCREEN_ON = booleanPreferencesKey("keep_screen_on")
+        private val VOICE_NOTES = booleanPreferencesKey("show_voice_notes")
         private val REC_FORMAT = stringPreferencesKey("recording_format")
 
         private inline fun <reified E : Enum<E>> enumOr(value: String?, default: E): E =

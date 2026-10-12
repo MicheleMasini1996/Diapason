@@ -84,7 +84,7 @@
     <string name="library_badge_stems">voix séparée</string>
     <string name="library_badge_speed">vitesse</string>
     <string name="library_options">Options</string>
-    <string name="library_edit_title_artist">Modifier titre et artiste</string>
+    <string name="library_edit_title_artist">Titre, artiste, date</string>
     <string name="library_folders_menu">Dossiers…</string>
     <string name="library_remove_from">Retirer de « %1$s »</string>
     <string name="library_delete">Supprimer</string>
@@ -102,8 +102,6 @@
     <string name="library_delete_folder_title">Supprimer le dossier ?</string>
     <string name="library_delete_folder_msg">Les morceaux restent dans la bibliothèque : seul le dossier « %1$s » est supprimé.</string>
     <string name="library_edit_song">Modifier le morceau</string>
-    <string name="library_field_title">Titre</string>
-    <string name="library_field_artist">Artiste</string>
     <string name="library_delete_song_title">Supprimer le morceau ?</string>
     <string name="library_delete_song_msg">« %1$s » sera retiré de la bibliothèque avec ses boucles, notes et prises. Le fichier d\'origine sur le téléphone n\'est pas modifié.</string>
     <plurals name="library_delete_songs_title">
@@ -130,4 +128,11 @@
     <string name="folder_picker_empty">La Bibliothèque est vide : importez des morceaux avec « Depuis le téléphone ».</string>
     <string name="folder_search">Rechercher</string>
     <string name="folder_already_in">déjà dans le dossier</string>
+    <string name="library_show_versions">Afficher les versions</string>
+    <string name="library_hide_versions">Masquer les versions</string>
+    <plurals name="library_versions">
+        <item quantity="one">%d version</item>
+        <item quantity="many">%d versions</item>
+        <item quantity="other">%d versions</item>
+    </plurals>
 </resources>

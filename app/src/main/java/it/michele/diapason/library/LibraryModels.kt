@@ -45,6 +45,11 @@ data class Song(
     val originalName: String = "",
     val durationMs: Long = 0,
     val addedAt: Long,
+    /**
+     * Day this version was recorded or played: from the file name ("23062026-…") or the file
+     * itself, else the import day; editable. 0 until it is worked out for older songs.
+     */
+    val date: Long = 0,
     val lastPlayedAt: Long = 0,
     val lastPositionMs: Long = 0,
     /** Total time spent playing this song, in seconds. */

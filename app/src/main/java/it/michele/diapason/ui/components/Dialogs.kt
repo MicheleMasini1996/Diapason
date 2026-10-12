@@ -151,6 +151,9 @@ fun <T> MultiChoiceDialog(
     )
 }
 
+/** "23 Jun 2026", in the phone's language. */
+fun formatDay(ms: Long): String = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(ms))
+
 /** "3:07", or "1:02:45" for long files. */
 fun formatTime(ms: Long): String {
     val totalSeconds = (ms.coerceAtLeast(0) / 1000)

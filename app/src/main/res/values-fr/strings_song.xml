@@ -14,8 +14,6 @@
 
     <!-- Dialogs -->
     <string name="song_edit_title">Modifier le morceau</string>
-    <string name="song_field_title">Titre</string>
-    <string name="song_field_artist">Artiste</string>
     <string name="song_field_name">Nom</string>
     <string name="song_delete_title">Supprimer le morceau ?</string>
     <string name="song_delete_message">« %1$s » sera retiré de la bibliothèque avec ses boucles, ses notes et ses prises.</string>
@@ -112,4 +110,8 @@
     <string name="player_increase">%1$s : augmenter</string>
     <string name="player_marker_set">Placer %1$s ici</string>
     <string name="player_marker_remove">Retirer %1$s</string>
+    <string name="song_voice_notes">Notes de la voix</string>
+    <string name="song_voice_notes_reading">Lecture des notes de la voix…</string>
+    <string name="song_voice_notes_none">Aucune note chantée trouvée dans la voix.</string>
+    <string name="song_versions">Versions</string>
 </resources>

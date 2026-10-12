@@ -2,15 +2,12 @@ package it.michele.diapason.ui.library
 
 import android.net.Uri
 import android.provider.OpenableColumns
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.AlertDialog
-import androidx.compose.ui.platform.LocalContext
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,15 +28,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.CallSplit
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.ArrowDropDown
-import androidx.compose.material.icons.automirrored.outlined.CallSplit
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Mic
@@ -47,6 +47,7 @@ import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -72,6 +73,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -85,15 +87,17 @@ import it.michele.diapason.audio.player.PlayerUiState
 import it.michele.diapason.library.Folder
 import it.michele.diapason.library.IncomingAudio
 import it.michele.diapason.library.IncomingDocuments
-import it.michele.diapason.library.SongRequests
 import it.michele.diapason.library.Song
+import it.michele.diapason.library.SongRequests
 import it.michele.diapason.ui.components.ConfirmDialog
+import it.michele.diapason.ui.components.DetailsDialog
 import it.michele.diapason.ui.components.MultiChoiceDialog
 import it.michele.diapason.ui.components.TextInputDialog
+import it.michele.diapason.ui.components.formatDay
 import it.michele.diapason.ui.components.formatTime
 import it.michele.diapason.ui.theme.Palette
-import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 /** File types offered by the picker: anything audio, plus videos (their soundtrack is used). */
 internal val AUDIO_TYPES = arrayOf("audio/*", "video/*", "application/ogg", "application/octet-stream")
@@ -307,6 +311,8 @@ private fun SongsSection(vm: LibraryViewModel, onAdd: () -> Unit, onDialog: (Lib
     val library by vm.library.collectAsStateWithLifecycle()
     val loaded by vm.loaded.collectAsStateWithLifecycle()
     val songs by vm.visibleSongs.collectAsStateWithLifecycle()
+    val groups by vm.visibleGroups.collectAsStateWithLifecycle()
+    val expanded by vm.expanded.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
     val filters by vm.filters.collectAsStateWithLifecycle()
     val sort by vm.sortOrder.collectAsStateWithLifecycle()
@@ -354,18 +360,59 @@ private fun SongsSection(vm: LibraryViewModel, onAdd: () -> Unit, onDialog: (Lib
                     .padding(32.dp),
             )
             else -> LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                items(songs, key = { it.id }) { song ->
-                    SongRow(
-                        song = song,
-                        isCurrent = player.songId == song.id,
-                        isPlaying = player.songId == song.id && player.isPlaying,
-                        selected = song.id in selection,
-                        selectionMode = selection.isNotEmpty(),
-                        onClick = { if (selection.isNotEmpty()) vm.toggleSelection(song) else vm.openSong(song) },
-                        onLongClick = { vm.toggleSelection(song) },
-                        menu = { SongMenu(song, inFolder = null, vm = vm, onDialog = onDialog) },
-                        modifier = Modifier.animateItem(),
-                    )
+                groups.forEach { group ->
+                    val single = group.versions.singleOrNull()
+                    if (single != null) {
+                        item(key = single.id) {
+                            SongRow(
+                                song = single,
+                                isCurrent = player.songId == single.id,
+                                isPlaying = player.songId == single.id && player.isPlaying,
+                                selected = single.id in selection,
+                                selectionMode = selection.isNotEmpty(),
+                                onClick = { if (selection.isNotEmpty()) vm.toggleSelection(single) else vm.openSong(single) },
+                                onLongClick = { vm.toggleSelection(single) },
+                                menu = { SongMenu(single, inFolder = null, vm = vm, onDialog = onDialog) },
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
+                        return@forEach
+                    }
+                    val open = group.key in expanded
+                    item(key = "group:" + group.key) {
+                        VersionsRow(
+                            group = group,
+                            expanded = open,
+                            isCurrent = group.versions.any { it.id == player.songId },
+                            selected = group.versions.all { it.id in selection },
+                            selectionMode = selection.isNotEmpty(),
+                            onClick = { if (selection.isNotEmpty()) vm.toggleSelection(group.versions) else vm.toggleExpanded(group) },
+                            onLongClick = { vm.toggleSelection(group.versions) },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+                    if (open) {
+                        items(group.versions, key = { it.id }) { song ->
+                            SongRow(
+                                song = song,
+                                title = formatDay(song.date.takeIf { it > 0 } ?: song.addedAt),
+                                // The file name may tell which version it is ("full band", "v4"…).
+                                details = listOfNotNull(
+                                    song.durationMs.takeIf { it > 0 }?.let(::formatTime),
+                                    song.title.takeIf { it != group.title },
+                                ).joinToString(" · "),
+                                isCurrent = player.songId == song.id,
+                                isPlaying = player.songId == song.id && player.isPlaying,
+                                selected = song.id in selection,
+                                selectionMode = selection.isNotEmpty(),
+                                onClick = { if (selection.isNotEmpty()) vm.toggleSelection(song) else vm.openSong(song) },
+                                onLongClick = { vm.toggleSelection(song) },
+                                leading = { Spacer(Modifier.width(28.dp)) },
+                                menu = { SongMenu(song, inFolder = null, vm = vm, onDialog = onDialog) },
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -487,6 +534,9 @@ internal fun SongRow(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    title: String = song.title,
+    /** Second line; by default artist, length and date. */
+    details: String? = null,
     leading: (@Composable () -> Unit)? = null,
     menu: @Composable () -> Unit,
 ) {
@@ -525,7 +575,7 @@ internal fun SongRow(
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                song.title,
+                title,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
@@ -533,10 +583,14 @@ internal fun SongRow(
                 color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val details = listOfNotNull(song.artist.takeIf { it.isNotBlank() }, song.durationMs.takeIf { it > 0 }?.let(::formatTime))
-                if (details.isNotEmpty()) {
+                val line = details ?: listOfNotNull(
+                    song.artist.takeIf { it.isNotBlank() },
+                    song.durationMs.takeIf { it > 0 }?.let(::formatTime),
+                    song.date.takeIf { it > 0 }?.let(::formatDay),
+                ).joinToString(" · ")
+                if (line.isNotEmpty()) {
                     Text(
-                        details.joinToString(" · "),
+                        line,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -551,6 +605,71 @@ internal fun SongRow(
             }
         }
         if (!selectionMode) menu()
+    }
+}
+
+/** A song with several versions: tap to show or hide their dates. */
+@Composable
+private fun VersionsRow(
+    group: SongGroup,
+    expanded: Boolean,
+    isCurrent: Boolean,
+    selected: Boolean,
+    selectionMode: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .background(if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else androidx.compose.ui.graphics.Color.Transparent)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(44.dp)
+                .background(
+                    if (isCurrent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    RoundedCornerShape(12.dp),
+                ),
+        ) {
+            if (selectionMode && selected) {
+                Icon(Icons.Filled.CheckCircle, contentDescription = stringResource(R.string.library_selected), tint = Palette.Accent)
+            } else {
+                Icon(Icons.Outlined.LibraryMusic, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                group.title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            )
+            val count = pluralStringResource(R.plurals.library_versions, group.versions.size, group.versions.size)
+            Text(
+                listOf(group.artist, count).filter { it.isNotBlank() }.joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (!selectionMode) {
+            Icon(
+                if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                contentDescription = stringResource(if (expanded) R.string.library_hide_versions else R.string.library_show_versions),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(12.dp),
+            )
+        }
     }
 }
 
@@ -702,14 +821,14 @@ private fun LibraryDialogs(vm: LibraryViewModel, dialog: LibraryDialog?, setDial
             onDismiss = close,
             onConfirm = { vm.deleteFolder(dialog.folder.id); close() },
         )
-        is LibraryDialog.EditSong -> TextInputDialog(
-            title = stringResource(R.string.library_edit_song),
-            label = stringResource(R.string.library_field_title),
-            initial = dialog.song.title,
-            secondLabel = stringResource(R.string.library_field_artist),
-            secondInitial = dialog.song.artist,
+        is LibraryDialog.EditSong -> DetailsDialog(
+            heading = stringResource(R.string.library_edit_song),
+            initialTitle = dialog.song.title,
+            initialArtist = dialog.song.artist,
+            initialDate = dialog.song.date.takeIf { it > 0 } ?: dialog.song.addedAt,
+            suggestions = { vm.titleSuggestions(it, exceptId = dialog.song.id) },
             onDismiss = close,
-            onConfirm = { title, artist -> vm.editSongInfo(dialog.song, title, artist); close() },
+            onSave = { title, artist, date -> vm.editSongInfo(dialog.song, title.ifBlank { dialog.song.title }, artist, date); close() },
         )
         is LibraryDialog.DeleteSong -> ConfirmDialog(
             title = stringResource(R.string.library_delete_song_title),

@@ -65,9 +65,6 @@
     <string name="recordings_details">Titre, artiste, date</string>
     <string name="recordings_details_title">Détails de l\'enregistrement</string>
     <string name="recordings_what_did_you_sing">Qu\'avez-vous chanté ?</string>
-    <string name="recordings_song_title">Titre du morceau</string>
-    <string name="recordings_artist">Artiste</string>
-    <string name="recordings_date">Date : %1$s</string>
     <string name="recordings_later">Plus tard</string>
     <string name="recordings_open_in_song">Ouvrir dans la Bibliothèque</string>
     <string name="recordings_take_over_song">sur l\'accompagnement</string>

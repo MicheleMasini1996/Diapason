@@ -25,6 +25,7 @@ import it.michele.diapason.library.SongRequests
 import it.michele.diapason.library.Take
 import it.michele.diapason.library.cleanTitle
 import it.michele.diapason.library.titleKey
+import it.michele.diapason.ui.components.TitleSuggestion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -66,9 +67,6 @@ data class VoiceEntry(
 
 /** All the entries of one song (same [titleKey]), newest first. */
 data class VoiceGroup(val title: String, val artist: String, val entries: List<VoiceEntry>)
-
-/** A title (and artist) offered while typing what was sung. */
-data class TitleSuggestion(val title: String, val artist: String)
 
 /** Recording, the list of recordings and their playback (with the notes) in the Voice tab. */
 class RecordingsViewModel(app: Application) : AndroidViewModel(app) {

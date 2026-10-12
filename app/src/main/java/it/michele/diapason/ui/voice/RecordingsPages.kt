@@ -63,8 +63,10 @@ import it.michele.diapason.audio.pitch.NoteMath
 import it.michele.diapason.library.Recording
 import it.michele.diapason.library.SongDocument
 import it.michele.diapason.ui.components.ConfirmDialog
+import it.michele.diapason.ui.components.DetailsDialog
 import it.michele.diapason.ui.components.NoteLanesGraph
 import it.michele.diapason.ui.components.TrackCurve
+import it.michele.diapason.ui.components.formatDay
 import it.michele.diapason.ui.components.formatTime
 import it.michele.diapason.ui.components.rememberAppSettings
 import it.michele.diapason.ui.components.shareAudioFile
@@ -159,9 +161,11 @@ private fun EntryMenu(vm: RecordingsViewModel, entry: VoiceEntry, onDialog: (Rec
 private fun RecordingDialogs(vm: RecordingsViewModel, dialog: RecordingDialog?, onDone: () -> Unit) {
     when (dialog) {
         null -> Unit
-        is RecordingDialog.Details -> RecordingDetailsDialog(
-            recording = dialog.recording,
-            justRecorded = false,
+        is RecordingDialog.Details -> DetailsDialog(
+            heading = stringResource(R.string.recordings_details_title),
+            initialTitle = dialog.recording.title,
+            initialArtist = dialog.recording.artist,
+            initialDate = dialog.recording.date,
             suggestions = vm::suggestions,
             onDismiss = onDone,
             onSave = { title, artist, date -> vm.setDetails(dialog.recording, title, artist, date); onDone() },
@@ -174,8 +178,6 @@ private fun RecordingDialogs(vm: RecordingsViewModel, dialog: RecordingDialog?, 
         )
     }
 }
-
-private fun formatDay(time: Long): String = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(time))
 
 /** "Take 2 · over the song · 0:45 · 1.2 MB" or "14:02 · 0:45 · 1.2 MB · FLAC". */
 @Composable

@@ -4,8 +4,10 @@ import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.util.Log
 import it.michele.diapason.audio.pitch.PitchDetector
 import it.michele.diapason.audio.pitch.PitchResult
+import it.michele.diapason.audio.recorder.FlacReader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -100,16 +102,49 @@ class PitchTrack(val hopSeconds: Double, val hz: FloatArray) {
 
         /**
          * Analyses an audio file that has no saved track yet (e.g. recorded before this feature).
-         * About a few seconds per minute of audio.
+         * About a few seconds per minute of audio. [only] picks some channels, e.g. the voice
+         * (channels 2 and 3) of a separated song; by default all channels are mixed.
          */
-        suspend fun analyze(audio: File): PitchTrack? = withContext(Dispatchers.Default) {
+        suspend fun analyze(audio: File, only: IntRange? = null): PitchTrack? = withContext(Dispatchers.Default) {
+            // FLAC is read by our own decoder: some phones' decoders return no sound for the
+            // 4-channel file of a separated song.
+            if (audio.extension.equals("flac", ignoreCase = true)) {
+                try {
+                    return@withContext analyzeFlac(audio, only)
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    Log.w("PitchTrack", "Own FLAC reader failed on ${audio.name}, trying the phone's decoder", e)
+                }
+            }
+            analyzeWithCodec(audio, only)
+        }
+
+        private suspend fun analyzeFlac(audio: File, only: IntRange?): PitchTrack = FlacReader(audio).use { flac ->
+            val used = only?.takeIf { it.last < flac.channels } ?: 0 until flac.channels
+            val analyzer = StreamingPitchAnalyzer(flac.sampleRate, hop = hopFor(flac.sampleRate))
+            val scale = 1f / (1L shl (flac.bitsPerSample - 1))
+            val values = ArrayList<Float>()
+            var block = FloatArray(0)
+            while (true) {
+                coroutineContext.ensureActive()
+                val n = flac.readFrame()
+                if (n == 0) break
+                if (block.size < n * used.count()) block = FloatArray(n * used.count())
+                var k = 0
+                for (i in 0 until n) for (c in used) block[k++] = flac.samples[c][i] * scale
+                analyzer.push(block, n, used.count()) { r -> values.add(if (StreamingPitchAnalyzer.isVoiced(r)) r.frequency.toFloat() else Float.NaN) }
+            }
+            PitchTrack(analyzer.hop.toDouble() / flac.sampleRate, values.toFloatArray())
+        }
+
+        private suspend fun analyzeWithCodec(audio: File, only: IntRange?): PitchTrack? {
             val extractor = MediaExtractor()
             var codec: MediaCodec? = null
             try {
                 extractor.setDataSource(audio.path)
                 val track = (0 until extractor.trackCount).firstOrNull {
                     extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
-                } ?: return@withContext null
+                } ?: return null
                 val format = extractor.getTrackFormat(track)
                 extractor.selectTrack(track)
                 codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!).apply {
@@ -151,25 +186,30 @@ class PitchTrack(val hopSeconds: Double, val hz: FloatArray) {
                     if (o < 0) continue
                     val buffer = codec.getOutputBuffer(o)!!.order(ByteOrder.nativeOrder())
                     val a = analyzer ?: StreamingPitchAnalyzer(rate, hop = hopFor(rate)).also { analyzer = it }
-                    val samples = info.size / (if (isFloat) 4 else 2)
+                    val used = only?.takeIf { it.last < channels } ?: 0 until channels
+                    val bytes = if (isFloat) 4 else 2
+                    val frames = info.size / bytes / channels
                     var done = 0
-                    while (done < samples) {
-                        val n = minOf(samples - done, block.size / channels * channels)
-                        for (k in 0 until n) {
-                            val p = info.offset + (done + k) * (if (isFloat) 4 else 2)
-                            block[k] = if (isFloat) buffer.getFloat(p) else buffer.getShort(p) / 32768f
+                    while (done < frames) {
+                        val n = minOf(frames - done, block.size / used.count())
+                        var k = 0
+                        for (f in done until done + n) {
+                            for (c in used) {
+                                val p = info.offset + (f * channels + c) * bytes
+                                block[k++] = if (isFloat) buffer.getFloat(p) else buffer.getShort(p) / 32768f
+                            }
                         }
-                        a.push(block, n / channels, channels) { r -> values.add(if (StreamingPitchAnalyzer.isVoiced(r)) r.frequency.toFloat() else Float.NaN) }
+                        a.push(block, n, used.count()) { r -> values.add(if (StreamingPitchAnalyzer.isVoiced(r)) r.frequency.toFloat() else Float.NaN) }
                         done += n
                     }
                     codec.releaseOutputBuffer(o, false)
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
                 }
                 val hop = analyzer?.hop ?: hopFor(rate)
-                PitchTrack(hop.toDouble() / rate, values.toFloatArray())
+                return PitchTrack(hop.toDouble() / rate, values.toFloatArray())
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                null
+                return null
             } finally {
                 runCatching { codec?.stop() }
                 codec?.release()

@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,17 +37,18 @@ import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
@@ -56,14 +59,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -74,31 +79,32 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.michele.diapason.R
+import it.michele.diapason.audio.mic.PitchTrack
 import it.michele.diapason.audio.player.LoopRange
 import it.michele.diapason.audio.player.PlayerUiState
-import it.michele.diapason.audio.separation.SeparationService
 import it.michele.diapason.audio.recorder.TakeState
+import it.michele.diapason.audio.separation.SeparationService
 import it.michele.diapason.library.SavedLoop
 import it.michele.diapason.library.Song
 import it.michele.diapason.library.Take
-import it.michele.diapason.audio.mic.PitchTrack
 import it.michele.diapason.ui.components.ConfirmDialog
+import it.michele.diapason.ui.components.DetailsDialog
 import it.michele.diapason.ui.components.NoteLanesGraph
-import it.michele.diapason.ui.components.TrackCurve
-import it.michele.diapason.ui.components.rememberAppSettings
 import it.michele.diapason.ui.components.TextInputDialog
+import it.michele.diapason.ui.components.TrackCurve
+import it.michele.diapason.ui.components.formatDay
 import it.michele.diapason.ui.components.formatTime
 import it.michele.diapason.ui.components.formatTimePrecise
 import it.michele.diapason.ui.components.hasMicPermission
+import it.michele.diapason.ui.components.rememberAppSettings
 import it.michele.diapason.ui.components.shareAudioFile
 import it.michele.diapason.ui.theme.Palette
+import kotlin.math.roundToInt
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
-import androidx.compose.runtime.snapshotFlow
-import kotlin.math.roundToInt
 
 /** Rough size of the separated file, shown in the separation explanation. */
 private const val SEPARATION_MB_PER_MINUTE = 12
@@ -157,6 +163,10 @@ fun SongScreen(vm: LibraryViewModel, song: Song, onBack: () -> Unit) {
                         .clickable { vm.engine.consumeError() },
                 ) { Text(error, modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer) }
             }
+
+            // Other versions of this song (same title): one tap to switch.
+            val versions = remember(library, song) { vm.versionsOf(library, song) }
+            if (versions.size > 1) VersionChips(versions, song, onPick = vm::openSong)
 
             Spacer(Modifier.height(8.dp))
             WaveformBar(
@@ -226,14 +236,14 @@ fun SongScreen(vm: LibraryViewModel, song: Song, onBack: () -> Unit) {
 
     when (val d = dialog) {
         null -> Unit
-        SongDialog.EditInfo -> TextInputDialog(
-            title = stringResource(R.string.song_edit_title),
-            label = stringResource(R.string.song_field_title),
-            initial = song.title,
-            secondLabel = stringResource(R.string.song_field_artist),
-            secondInitial = song.artist,
+        SongDialog.EditInfo -> DetailsDialog(
+            heading = stringResource(R.string.song_edit_title),
+            initialTitle = song.title,
+            initialArtist = song.artist,
+            initialDate = song.date.takeIf { it > 0 } ?: song.addedAt,
+            suggestions = { vm.titleSuggestions(it, exceptId = song.id) },
             onDismiss = { dialog = null },
-            onConfirm = { t, a -> vm.editSongInfo(song, t, a); dialog = null },
+            onSave = { t, a, d -> vm.editSongInfo(song, t.ifBlank { song.title }, a, d); dialog = null },
         )
         SongDialog.Delete -> ConfirmDialog(
             title = stringResource(R.string.song_delete_title),
@@ -329,6 +339,7 @@ private fun SeparationCard(vm: LibraryViewModel, song: Song, player: PlayerUiSta
                             )
                         }
                     }
+                    VoiceNotes(vm, song, player)
                 }
                 running != null -> Text(
                     stringResource(R.string.song_sep_other_running),
@@ -372,6 +383,94 @@ private fun SeparationCard(vm: LibraryViewModel, song: Song, player: PlayerUiSta
                 vm.deleteStems(song)
             },
         )
+    }
+}
+
+/** The dates of the versions of a song; the open one is highlighted. */
+@Composable
+private fun VersionChips(versions: List<Song>, current: Song, onPick: (Song) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+        Text(
+            stringResource(R.string.song_versions),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.width(8.dp))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(versions, key = { it.id }) { v ->
+                FilterChip(
+                    selected = v.id == current.id,
+                    onClick = { if (v.id != current.id) onPick(v) },
+                    label = { Text(formatDay(v.date.takeIf { it > 0 } ?: v.addedAt)) },
+                )
+            }
+        }
+    }
+}
+
+/** Result of reading the notes of the separated voice. */
+private sealed interface VoiceNotesState {
+    data object Reading : VoiceNotesState
+    data class Ready(val track: PitchTrack?) : VoiceNotesState
+}
+
+/**
+ * The notes sung in the separated voice, scrolling past the playhead as the song plays. They are
+ * moved like the player's transposition, so they show what to sing in the current key.
+ */
+@Composable
+private fun VoiceNotes(vm: LibraryViewModel, song: Song, player: PlayerUiState) {
+    val settings by rememberAppSettings()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.song_voice_notes), modifier = Modifier.weight(1f))
+        Switch(checked = settings.showVoiceNotes, onCheckedChange = vm::setShowVoiceNotes)
+    }
+    if (!settings.showVoiceNotes) return
+    val notes by produceState<VoiceNotesState>(VoiceNotesState.Reading, song.stemsFileName) {
+        value = VoiceNotesState.Ready(vm.voiceNotes(song))
+    }
+    when (val n = notes) {
+        VoiceNotesState.Reading -> Row(verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            Spacer(Modifier.width(10.dp))
+            Text(
+                stringResource(R.string.song_voice_notes_reading),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        is VoiceNotesState.Ready -> {
+            val track = n.track
+            // A song without singing (e.g. already a backing track): its "voice" is near silence.
+            if (track == null || track.hz.count { !it.isNaN() } < track.hz.size / 100) {
+                Text(
+                    stringResource(R.string.song_voice_notes_none),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                return
+            }
+            val shift = player.semitones + player.cents / 100.0
+            val curve = remember(track, settings.a4, shift) { TrackCurve(track, settings.a4, shift) }
+            val frameState = remember { mutableLongStateOf(0L) }
+            LaunchedEffect(Unit) {
+                while (true) withFrameNanos { frameState.longValue = it }
+            }
+            // Song time: at any speed the playhead stays on the note being sung.
+            val position = { frameState.longValue; vm.engine.positionMs / 1000.0 }
+            NoteLanesGraph(
+                curve = curve,
+                window = { val p = position(); (p - 3.0)..(p + 5.0) },
+                centerHint = { curve.medianAround(position()) },
+                playhead = position,
+                format = settings.noteFormat,
+                tolerance = settings.voiceToleranceCents,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(240.dp)
+                    .clipToBounds(),
+            )
+        }
     }
 }
 

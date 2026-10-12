@@ -61,6 +61,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.michele.diapason.R
 import it.michele.diapason.library.Folder
 import it.michele.diapason.library.Song
+import it.michele.diapason.ui.components.formatDay
 import it.michele.diapason.ui.components.formatTime
 
 /** A folder (setlist): its songs in order, drag to reorder, add or import songs into it. */
@@ -292,7 +293,12 @@ internal fun SongPickerDialog(
                                 Checkbox(checked = present || song.id in checked, onCheckedChange = null, enabled = !present, modifier = Modifier.padding(12.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    val sub = if (present) stringResource(R.string.folder_already_in) else song.artist
+                                    val sub = if (present) {
+                                        stringResource(R.string.folder_already_in)
+                                    } else {
+                                        // Versions of a song have the same title: the date tells them apart.
+                                        listOfNotNull(song.artist.ifBlank { null }, song.date.takeIf { it > 0 }?.let(::formatDay)).joinToString(" · ")
+                                    }
                                     if (sub.isNotBlank()) {
                                         Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }

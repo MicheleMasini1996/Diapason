@@ -13,21 +13,30 @@ import it.michele.diapason.audio.player.PlayerEngine
 import it.michele.diapason.audio.player.Waveform
 import it.michele.diapason.audio.recorder.TakeController
 import it.michele.diapason.audio.separation.SeparationManager
+import it.michele.diapason.data.SettingsRepository
 import it.michele.diapason.library.Library
 import it.michele.diapason.library.LibraryRepository
 import it.michele.diapason.library.SavedLoop
 import it.michele.diapason.library.Song
 import it.michele.diapason.library.SongDocument
 import it.michele.diapason.library.Take
+import it.michele.diapason.library.cleanTitle
+import it.michele.diapason.library.titleKey
+import it.michele.diapason.ui.components.TitleSuggestion
 import it.michele.diapason.audio.mic.PitchTrack
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.Collator
 import java.util.Locale
@@ -56,6 +65,9 @@ data class LibraryMessage(
     val undo: (() -> Unit)? = null,
 )
 
+/** One song in the list, with all its versions (files with the same title), newest first. */
+data class SongGroup(val key: String, val title: String, val artist: String, val versions: List<Song>)
+
 /** Library list, folders and the open song's page. Playback itself lives in [PlayerEngine]. */
 class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : AndroidViewModel(app) {
 
@@ -63,6 +75,7 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
     val engine = PlayerEngine.get(app)
     val takes = TakeController.get(app)
     val separation = SeparationManager.get(app)
+    private val settings = SettingsRepository.get(app)
 
     val library: StateFlow<Library> = repository.library
     val loaded: StateFlow<Boolean> = repository.loaded
@@ -119,6 +132,36 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /**
+     * The visible songs with the versions of one song (same title, see [titleKey]) together, in
+     * the order of the list. A group with one song is shown as a plain row.
+     */
+    val visibleGroups: StateFlow<List<SongGroup>> = visibleSongs
+        .map { songs ->
+            songs.groupBy { titleKey(it.title).ifEmpty { it.id } }.map { (key, versions) ->
+                val newestFirst = versions.sortedByDescending { it.date }
+                SongGroup(
+                    key = key,
+                    title = if (versions.size == 1) versions[0].title else cleanTitle(newestFirst[0].title),
+                    artist = versions.firstNotNullOfOrNull { it.artist.ifBlank { null } }.orEmpty(),
+                    versions = newestFirst,
+                )
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Groups opened to show their versions (by [SongGroup.key]). */
+    private val _expanded = MutableStateFlow<Set<String>>(emptySet())
+    val expanded: StateFlow<Set<String>> = _expanded.asStateFlow()
+
+    fun toggleExpanded(group: SongGroup) {
+        _expanded.value = if (group.key in _expanded.value) _expanded.value - group.key else _expanded.value + group.key
+    }
+
+    /** All versions of [song] in the library (itself included), newest first. */
+    fun versionsOf(lib: Library, song: Song): List<Song> =
+        lib.songsTitled(song.title).ifEmpty { listOf(song) }.sortedByDescending { it.date }
+
     fun setQuery(q: String) {
         _query.value = q
     }
@@ -149,6 +192,12 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
 
     fun toggleSelection(song: Song) {
         _selection.value = if (song.id in _selection.value) _selection.value - song.id else _selection.value + song.id
+    }
+
+    /** Selects all [songs], or none of them when they all are selected already. */
+    fun toggleSelection(songs: List<Song>) {
+        val ids = songs.map { it.id }.toSet()
+        _selection.value = if (_selection.value.containsAll(ids)) _selection.value - ids else _selection.value + ids
     }
 
     fun clearSelection() {
@@ -259,11 +308,24 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
         }
     }
 
-    fun editSongInfo(song: Song, title: String, artist: String) {
+    fun editSongInfo(song: Song, title: String, artist: String, date: Long) {
         viewModelScope.launch {
-            repository.updateSong(song.id) { it.copy(title = title, artist = artist) }
-            if (engine.state.value.songId == song.id) engine.open(song.copy(title = title, artist = artist))
+            repository.updateSong(song.id) { it.copy(title = title, artist = artist, date = date) }
+            if (engine.state.value.songId == song.id) engine.open(song.copy(title = title, artist = artist, date = date))
         }
+    }
+
+    /** Titles to offer when renaming a song: the other songs, so versions can be matched. */
+    fun titleSuggestions(query: String, exceptId: String, limit: Int = 4): List<TitleSuggestion> {
+        val wanted = query.trim().lowercase()
+        return library.value.songs.asSequence()
+            .filter { it.id != exceptId }
+            .map { TitleSuggestion(cleanTitle(it.title), it.artist) }
+            .distinctBy { titleKey(it.title) }
+            .filter { wanted.isEmpty() || wanted in it.title.lowercase() || wanted in it.artist.lowercase() }
+            .filterNot { it.title.lowercase() == wanted }
+            .take(limit)
+            .toList()
     }
 
     fun deleteSong(song: Song) {
@@ -381,10 +443,35 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
     fun cancelSeparation() = separation.cancel()
 
     fun deleteStems(song: Song) {
+        repository.stemsFile(song)?.let { voiceNotes.remove(it.path) }
         viewModelScope.launch {
             repository.deleteStems(song.id)
             engine.refreshStems(song.copy(stemsFileName = null))
         }
+    }
+
+    /** Notes of the separated voice, by stems file; computed once, then read from disk. */
+    private val voiceNotes = HashMap<String, Deferred<PitchTrack?>>()
+
+    /**
+     * The notes sung in the separated voice (channels 2 and 3 of the stems file). The first time
+     * they are analysed (a few seconds per minute of music) and saved next to the file.
+     */
+    suspend fun voiceNotes(song: Song): PitchTrack? {
+        val stems = repository.stemsFile(song) ?: return null
+        val job = voiceNotes.getOrPut(stems.path) {
+            viewModelScope.async {
+                val saved = PitchTrack.fileFor(stems)
+                PitchTrack.load(saved) ?: PitchTrack.analyze(stems, only = 2..3)?.also {
+                    withContext(Dispatchers.IO) { it.save(saved) }
+                }
+            }
+        }
+        return job.await()
+    }
+
+    fun setShowVoiceNotes(show: Boolean) {
+        viewModelScope.launch { settings.update { it.copy(showVoiceNotes = show) } }
     }
 
     fun stemsSizeBytes(song: Song): Long = repository.stemsFile(song)?.length() ?: 0L

@@ -32,15 +32,18 @@ interface PitchCurve {
     fun points(startSec: Double, endSec: Double, point: (seconds: Double, midi: Float) -> Unit)
 }
 
-/** The notes of a recording, converted with the current reference A. */
-class TrackCurve(private val track: PitchTrack, private val a4: Double) : PitchCurve {
+/**
+ * The notes of a recording, converted with the current reference A. [semitones] moves them, e.g.
+ * to follow a song transposed in the player.
+ */
+class TrackCurve(private val track: PitchTrack, private val a4: Double, private val semitones: Double = 0.0) : PitchCurve {
     override fun points(startSec: Double, endSec: Double, point: (Double, Float) -> Unit) {
         val hop = track.hopSeconds
         val from = (startSec / hop).toInt().coerceAtLeast(0)
         val to = ceil(endSec / hop).toInt().coerceAtMost(track.hz.size - 1)
         for (i in from..to) {
             val hz = track.hz[i]
-            point(i * hop, if (hz.isNaN()) Float.NaN else NoteMath.frequencyToMidi(hz.toDouble(), a4).toFloat())
+            point(i * hop, if (hz.isNaN()) Float.NaN else (NoteMath.frequencyToMidi(hz.toDouble(), a4) + semitones).toFloat())
         }
     }
 
