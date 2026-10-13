@@ -41,7 +41,7 @@
     <string name="settings_rec_hint">FLAC keeps every detail (about 10 MB per minute) and stays readable even if the phone turns off while recording. M4A takes about 2 MB per minute.</string>
     <string name="settings_screen">Screen</string>
     <string name="settings_screen_on">Keep the screen on</string>
-    <string name="settings_screen_on_desc">In the tuner, voice and metronome, the screen doesn\'t turn off.</string>
+    <string name="settings_screen_on_desc">In the tuner, voice and metronome, and while a song is being separated, the screen doesn\'t turn off.</string>
     <string name="settings_about">About</string>
     <string name="settings_version">Diapason %1$s</string>
     <string name="settings_licence">Diapason is free software under the GNU GPL v3 licence: whoever receives the app can ask for its source code, and may share and modify it under the same licence.</string>

@@ -28,7 +28,7 @@
     <!-- Voice/backing separation -->
     <string name="song_sep_title">Voix et accompagnement</string>
     <string name="song_sep_delete">Supprimer la séparation</string>
-    <string name="song_sep_background">Vous pouvez utiliser le téléphone ou éteindre l\'écran : la séparation continue toute seule.</string>
+    <string name="song_sep_background">C\'est plus rapide avec cette page ouverte. Vous pouvez aussi utiliser d\'autres applis ou éteindre l\'écran, mais la séparation peut ralentir.</string>
     <string name="song_stem_voice">Voix</string>
     <!-- Short on purpose: the label box is narrow (56 dp) -->
     <string name="song_stem_backing">Accomp.</string>

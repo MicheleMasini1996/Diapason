@@ -28,7 +28,7 @@
     <!-- Voice/backing separation -->
     <string name="song_sep_title">Voice and backing</string>
     <string name="song_sep_delete">Delete separation</string>
-    <string name="song_sep_background">You can use the phone or turn off the screen: the separation keeps going on its own.</string>
+    <string name="song_sep_background">Fastest with this page open. You can also use other apps or turn off the screen, but the separation may slow down.</string>
     <string name="song_stem_voice">Voice</string>
     <string name="song_stem_backing">Backing</string>
     <string name="song_mix_all">All</string>

@@ -41,7 +41,7 @@
     <string name="settings_rec_hint">FLAC conserve chaque détail (environ 10 Mo par minute) et reste lisible même si le téléphone s\'éteint pendant l\'enregistrement. M4A occupe environ 2 Mo par minute.</string>
     <string name="settings_screen">Écran</string>
     <string name="settings_screen_on">Garder l\'écran allumé</string>
-    <string name="settings_screen_on_desc">Dans l\'accordeur, la voix et le métronome, l\'écran ne s\'éteint pas.</string>
+    <string name="settings_screen_on_desc">Dans l\'accordeur, la voix et le métronome, et pendant la séparation d\'un morceau, l\'écran ne s\'éteint pas.</string>
     <string name="settings_about">À propos</string>
     <string name="settings_version">Diapason %1$s</string>
     <string name="settings_licence">Diapason est un logiciel libre sous licence GNU GPL v3 : quiconque reçoit l\'app peut en demander le code source, et peut la partager et la modifier sous la même licence.</string>

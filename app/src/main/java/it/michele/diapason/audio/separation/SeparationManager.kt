@@ -83,7 +83,8 @@ class SeparationManager private constructor(context: Context) {
             set(song.id, SeparationStep.Separating(0f, null))
             val job = coroutineContext.job
             val started = SystemClock.elapsedRealtime()
-            val finished = OrtSpectrogramModel(models.modelFile, config, THREADS).use { model ->
+            val threads = CpuCores.separationThreads()
+            val finished = OrtSpectrogramModel(models.modelFile, config, threads).use { model ->
                 FileStereoSource(temp, frames).use { source ->
                     val encoder = FlacEncoder(partial, config.sampleRate, channels = 4, bitsPerSample = 16)
                     val interleaved = FloatArray(config.generated * 4)
@@ -111,7 +112,7 @@ class SeparationManager private constructor(context: Context) {
             }
             if (finished && partial.renameTo(output)) {
                 library.updateSong(song.id) { it.copy(stemsFileName = output.name) }
-                Log.i(TAG, "Separated ${song.title} in ${(SystemClock.elapsedRealtime() - started) / 1000} s")
+                Log.i(TAG, "Separated ${song.title} in ${(SystemClock.elapsedRealtime() - started) / 1000} s ($threads threads)")
             }
             _state.value = SeparationState()
         } catch (e: CancellationException) {
@@ -134,8 +135,6 @@ class SeparationManager private constructor(context: Context) {
 
     companion object {
         private const val TAG = "Separation"
-        /** The big cores of a typical phone; more threads mostly add heat. */
-        private const val THREADS = 4
 
         @Volatile private var instance: SeparationManager? = null
 

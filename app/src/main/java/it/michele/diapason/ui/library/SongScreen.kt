@@ -86,12 +86,14 @@ import it.michele.diapason.audio.player.LoopRange
 import it.michele.diapason.audio.player.PlayerUiState
 import it.michele.diapason.audio.recorder.RecordingGuide
 import it.michele.diapason.audio.recorder.TakeState
+import it.michele.diapason.audio.separation.BatteryExemption
 import it.michele.diapason.audio.separation.SeparationService
 import it.michele.diapason.library.SavedLoop
 import it.michele.diapason.library.Song
 import it.michele.diapason.library.Take
 import it.michele.diapason.ui.components.ConfirmDialog
 import it.michele.diapason.ui.components.DetailsDialog
+import it.michele.diapason.ui.components.KeepScreenOn
 import it.michele.diapason.ui.components.NoteLanesGraph
 import it.michele.diapason.ui.components.PitchCurve
 import it.michele.diapason.ui.components.TakeCurve
@@ -333,6 +335,9 @@ fun SongScreen(vm: LibraryViewModel, song: Song, onBack: () -> Unit) {
 @Composable
 private fun SeparationCard(vm: LibraryViewModel, song: Song, player: PlayerUiState) {
     val separation by vm.separation.state.collectAsStateWithLifecycle()
+    val settings by rememberAppSettings()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var confirmDelete by remember { mutableStateOf(false) }
     // When the separated file appears (or is deleted), the player switches to it seamlessly.
     LaunchedEffect(song.stemsFileName) { vm.engine.refreshStems(song) }
@@ -358,7 +363,9 @@ private fun SeparationCard(vm: LibraryViewModel, song: Song, player: PlayerUiSta
             val separatingThis = separation.songId == song.id && running != null
             val coachWorking by vm.coach.working.collectAsStateWithLifecycle()
             if (separatingThis) {
-                val (text, progress) = SeparationService.describe(LocalContext.current, running!!)
+                // With the app on screen the processor runs at full speed: the screen stays on.
+                KeepScreenOn(settings.keepScreenOn)
+                val (text, progress) = SeparationService.describe(context, running!!)
                 Text(text)
                 if (progress >= 0) {
                     LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
@@ -408,7 +415,10 @@ private fun SeparationCard(vm: LibraryViewModel, song: Song, player: PlayerUiSta
                     separation.error?.takeIf { it.first == song.id }?.let { (_, message) ->
                         Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
-                    FilledTonalButton(onClick = { vm.startSeparation(song) }) { Text(stringResource(R.string.song_sep_start)) }
+                    FilledTonalButton(onClick = {
+                        vm.startSeparation(song)
+                        scope.launch { BatteryExemption.askOnce(context) }
+                    }) { Text(stringResource(R.string.song_sep_start)) }
                     val firstTime = if (!vm.separation.models.isReady) stringResource(R.string.song_sep_first_download) + " " else ""
                     val minutes = (song.durationMs * 2 / 60_000).coerceAtLeast(1)
                     val cost = if (song.durationMs > 0) {

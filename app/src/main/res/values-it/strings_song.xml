@@ -28,7 +28,7 @@
     <!-- Voice/backing separation -->
     <string name="song_sep_title">Voce e base</string>
     <string name="song_sep_delete">Elimina separazione</string>
-    <string name="song_sep_background">Puoi usare il telefono o spegnere lo schermo: la separazione continua da sola.</string>
+    <string name="song_sep_background">È più veloce con questa pagina aperta. Puoi anche usare altre app o spegnere lo schermo, ma la separazione può rallentare.</string>
     <string name="song_stem_voice">Voce</string>
     <string name="song_stem_backing">Base</string>
     <string name="song_mix_all">Tutto</string>

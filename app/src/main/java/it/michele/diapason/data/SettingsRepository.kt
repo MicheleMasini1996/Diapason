@@ -33,7 +33,7 @@ data class AppSettings(
     val highQualityStretch: Boolean = true,
     /** Player: keep the voice timbre when transposing. */
     val preserveFormants: Boolean = false,
-    /** Keep the screen on while the tuner, voice and metronome screens are visible. */
+    /** Keep the screen on while the tuner, voice and metronome screens, or a running separation, are visible. */
     val keepScreenOn: Boolean = true,
     /** File format of new recordings. */
     val recordingFormat: RecordingFormat = RecordingFormat.FLAC,
