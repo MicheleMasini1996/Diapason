@@ -39,6 +39,20 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.Color
+import it.michele.diapason.library.removedParts
+import it.michele.diapason.ui.components.CutEditor
+import it.michele.diapason.ui.components.CutTarget
+import it.michele.diapason.ui.components.SplitInfo
+import it.michele.diapason.ui.components.shareAudioFiles
+import it.michele.diapason.ui.library.SendButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -88,6 +102,7 @@ private sealed interface RecordingDialog {
     /** The user's name is needed before the first package is sent. */
     data class ShareName(val recording: Recording) : RecordingDialog
     data class Delete(val entry: VoiceEntry, val name: String) : RecordingDialog
+    data class Cut(val recording: Recording) : RecordingDialog
 }
 
 @Composable
@@ -149,7 +164,7 @@ private fun EntryMenu(vm: RecordingsViewModel, entry: VoiceEntry, onDialog: (Rec
                 text = { Text(stringResource(R.string.recordings_share)) },
                 onClick = {
                     open = false
-                    scope.launch { context.shareAudioFile(entry.file, title) }
+                    scope.launch { context.shareAudioFile(entry.file, title, entry.removed, entry.durationMs) }
                 },
             )
             if (recording != null) {
@@ -165,6 +180,7 @@ private fun EntryMenu(vm: RecordingsViewModel, entry: VoiceEntry, onDialog: (Rec
                         }
                     },
                 )
+                DropdownMenuItem(text = { Text(stringResource(R.string.cut_menu)) }, onClick = { open = false; onDialog(RecordingDialog.Cut(recording)) })
                 DropdownMenuItem(text = { Text(stringResource(R.string.recordings_add_to_library)) }, onClick = { open = false; vm.addToLibrary(recording, title) })
             }
             // "Take 1 · Song" or "Song · 5 Oct 2026": clear about which one goes, among versions of a song.
@@ -207,6 +223,29 @@ private fun RecordingDialogs(vm: RecordingsViewModel, dialog: RecordingDialog?, 
             onDismiss = onDone,
             onConfirm = { vm.delete(dialog.entry); onDone() },
         )
+        is RecordingDialog.Cut -> {
+            val cutting by vm.cutting.collectAsStateWithLifecycle()
+            val library by vm.library.collectAsStateWithLifecycle()
+            // The latest version of it (e.g. after a soft cut saved earlier).
+            val recording = library.recordings.firstOrNull { it.id == dialog.recording.id } ?: dialog.recording
+            val title = recording.title.ifBlank { stringResource(R.string.recordings_untitled) }
+            LaunchedEffect(Unit) { vm.pause() }
+            CutEditor(
+                target = CutTarget(
+                    name = title,
+                    file = vm.recordingFile(recording),
+                    waveformCache = vm.cutWaveformCache(recording),
+                    durationMs = recording.durationMs,
+                    removed = recording.removedParts(),
+                    split = SplitInfo(songs = false, defaultTitle = recording.title),
+                ),
+                busy = cutting,
+                onDismiss = onDone,
+                onSave = { removed, total -> vm.setCut(recording, removed, total); onDone() },
+                onCutForGood = { removed, total -> vm.cutForGood(recording, removed, total, onDone) },
+                onSplit = { removed, splits, titles, deleteOriginal, total -> vm.split(recording, removed, splits, titles, deleteOriginal, total, onDone) },
+            )
+        }
     }
 }
 
@@ -233,9 +272,37 @@ private fun details(entry: VoiceEntry): String {
 @Composable
 fun RecordingsListPage(vm: RecordingsViewModel) {
     val groups by vm.groups.collectAsStateWithLifecycle()
+    val entries by vm.entries.collectAsStateWithLifecycle()
+    val selection by vm.selection.collectAsStateWithLifecycle()
+    val preparing by vm.preparing.collectAsStateWithLifecycle()
     var dialog by remember { mutableStateOf<RecordingDialog?>(null) }
+    val context = LocalContext.current
+    BackHandler(enabled = selection.isNotEmpty()) { vm.clearSelection() }
     Column(Modifier.fillMaxSize()) {
-        PageHeader(stringResource(R.string.recordings_title), onBack = vm::showLive)
+        if (selection.isNotEmpty()) {
+            val chosen = entries.filter { it.id in selection }
+            val untitled = stringResource(R.string.recordings_untitled)
+            val title = chosen.singleOrNull()?.let { sendName(it, untitled) } ?: stringResource(R.string.share_audio_chooser_many, chosen.size)
+            Surface(color = MaterialTheme.colorScheme.primaryContainer) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(4.dp)) {
+                    IconButton(onClick = vm::clearSelection) { Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.library_clear_selection)) }
+                    Text(
+                        pluralStringResource(R.plurals.library_selected_count, chosen.size, chosen.size),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = vm::selectAll) { Text(stringResource(R.string.library_select_all)) }
+                    SendButton(preparing) {
+                        vm.prepareToSend(chosen) { files ->
+                            context.shareAudioFiles(files, title)
+                            vm.clearSelection()
+                        }
+                    }
+                }
+            }
+        } else {
+            PageHeader(stringResource(R.string.recordings_title), onBack = vm::showLive)
+        }
         if (groups.isEmpty()) {
             Text(
                 stringResource(R.string.recordings_empty),
@@ -251,7 +318,14 @@ fun RecordingsListPage(vm: RecordingsViewModel) {
             groups.forEach { group ->
                 item(key = "group:" + group.entries.first().id) { GroupHeader(group) }
                 items(group.entries, key = { it.id }) { entry ->
-                    EntryRow(entry, onOpen = { vm.open(entry) }) { EntryMenu(vm, entry) { dialog = it } }
+                    val selecting = selection.isNotEmpty()
+                    EntryRow(
+                        entry = entry,
+                        selected = entry.id in selection,
+                        selectionMode = selecting,
+                        onOpen = { if (selecting) vm.toggleSelection(entry) else vm.open(entry) },
+                        onLongClick = { vm.toggleSelection(entry) },
+                    ) { EntryMenu(vm, entry) { dialog = it } }
                 }
             }
         }
@@ -278,13 +352,22 @@ private fun GroupHeader(group: VoiceGroup) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun EntryRow(entry: VoiceEntry, onOpen: () -> Unit, menu: @Composable () -> Unit) {
+private fun EntryRow(
+    entry: VoiceEntry,
+    selected: Boolean,
+    selectionMode: Boolean,
+    onOpen: () -> Unit,
+    onLongClick: () -> Unit,
+    menu: @Composable () -> Unit,
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onOpen)
+            .background(if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else Color.Transparent)
+            .combinedClickable(onClick = onOpen, onLongClick = onLongClick)
             .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
     ) {
         Box(
@@ -294,15 +377,20 @@ private fun EntryRow(entry: VoiceEntry, onOpen: () -> Unit, menu: @Composable ()
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
         ) {
             Icon(
-                if (entry.take != null) Icons.Outlined.LibraryMusic else Icons.Outlined.GraphicEq,
+                when {
+                    selectionMode && selected -> Icons.Filled.CheckCircle
+                    entry.take != null -> Icons.Outlined.LibraryMusic
+                    else -> Icons.Outlined.GraphicEq
+                },
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = if (selectionMode && selected) Palette.Accent else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp),
             )
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(formatDay(entry.date), fontWeight = FontWeight.Medium, maxLines = 1)
+            // "13 Oct 2026 - bridge": the part of the song, when the title says it.
+            Text(formatDay(entry.date) + (entry.part?.let { " - $it" } ?: ""), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 details(entry),
                 style = MaterialTheme.typography.bodySmall,
@@ -311,7 +399,7 @@ private fun EntryRow(entry: VoiceEntry, onOpen: () -> Unit, menu: @Composable ()
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        menu()
+        if (!selectionMode) menu()
     }
 }
 
@@ -359,6 +447,9 @@ fun RecordingPlayerPage(vm: RecordingsViewModel, entryId: String) {
         )
         return
     }
+
+    // A cut changed the file or the parts skipped.
+    LaunchedEffect(entry.file, entry.removed) { vm.sync(entry) }
 
     Column(Modifier.fillMaxSize()) {
         PageHeader(titleOf(entry), onBack = vm::showList) {

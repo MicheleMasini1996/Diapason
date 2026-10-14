@@ -46,6 +46,58 @@ fun cleanTitle(title: String): String {
     return if (' ' in text) core else core.replace(FILE_NAME_SEPARATORS, " ")
 }
 
+/** " - ", " – ", " — " with spaces around: in "Black and White - bridge" a part follows. */
+private val PART = Regex("\\s+[-–—]\\s+")
+
+/**
+ * The group of versions a title belongs to: usually its [titleKey], but "Black and White -
+ * bridge" joins "Black and White" when a title with that key exists ([mainKeys]: the keys of
+ * the titles in the library). Only then, so "Radiohead - Creep" is not taken for a part of a
+ * song called "Radiohead".
+ */
+fun groupKey(title: String, mainKeys: Set<String>): String {
+    val whole = titleKey(title)
+    return partSplit(title, mainKeys, whole)?.first ?: whole
+}
+
+/** The main title of a part ("Black and White" for "Black and White - bridge"), else [title]. */
+fun mainTitle(title: String, mainKeys: Set<String>): String =
+    partSplit(title, mainKeys)?.let { title.substring(0, it.third).trim() } ?: title
+
+/** (key of the main title, the part, where the separator starts) when [title] is a part of an existing title. */
+private fun partSplit(title: String, mainKeys: Set<String>, whole: String = titleKey(title)): Triple<String, String, Int>? {
+    for (m in PART.findAll(title)) {
+        val key = titleKey(title.substring(0, m.range.first))
+        if (key.isNotEmpty() && key != whole && key in mainKeys) return Triple(key, title.substring(m.range.last + 1).trim(), m.range.first)
+    }
+    return null
+}
+
+/**
+ * What tells a version apart, shown after its date: "bridge" for "Black and White - bridge",
+ * "full band" for "23062026-Black-and-White-full-band", "live" for "Creep (live)". Null if the
+ * title says nothing more than the song's name.
+ */
+fun versionPart(title: String, mainKeys: Set<String>): String? {
+    partSplit(title, mainKeys)?.let { return it.second.ifBlank { null } }
+    val bracketed = BRACKETS.findAll(title).map { it.value.drop(1).dropLast(1).trim() }.toList()
+    val text = title.replace(BRACKETS, " ")
+        .replace(FEATURING_ANY_CASE, " ")
+        .replace(DATE, " ")
+        .replace(TRACK_NUMBER, "")
+        .trim()
+    val words = WORD.findAll(text).toList()
+    val tail = ArrayList<String>()
+    if (words.isNotEmpty()) {
+        var first = 0
+        var last = words.lastIndex
+        while (first < last && isDateNumber(plain(words[first].value))) first++
+        while (last > first && plain(words[last].value).let { it.isEmpty() || isVersionWord(it) }) last--
+        for (i in last + 1..words.lastIndex) if (plain(words[i].value).isNotEmpty()) tail += words[i].value
+    }
+    return (tail + bracketed).filter { it.isNotBlank() }.joinToString(" ").ifBlank { null }
+}
+
 /** Lowercase letters and digits only, without accents. */
 private fun plain(word: String) = Normalizer.normalize(word, Normalizer.Form.NFD)
     .replace(COMBINING_MARKS, "")

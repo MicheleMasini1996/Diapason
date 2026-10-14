@@ -26,9 +26,11 @@ import androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import it.michele.diapason.R
 import it.michele.diapason.data.SettingsRepository
+import it.michele.diapason.library.Cuts
 import it.michele.diapason.library.LibraryRepository
 import it.michele.diapason.library.Song
 import it.michele.diapason.library.Take
+import it.michele.diapason.library.TrimRange
 import it.michele.diapason.library.pitchScale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -75,6 +77,8 @@ data class PlayerUiState(
     /** The useful part of the song (0 = from the start / to the end): playback stays inside. */
     val trimStartMs: Long = 0,
     val trimEndMs: Long = 0,
+    /** Pieces in the middle that playback jumps over (talk between two runs of the song). */
+    val cuts: List<TrimRange> = emptyList(),
     /** A and B markers; the loop is active only when [loopEnabled] is true and both are set. */
     val loopA: Long? = null,
     val loopB: Long? = null,
@@ -228,6 +232,7 @@ class PlayerEngine private constructor(context: Context) {
             voiceTakeId = song.voiceTakeId?.takeIf { id -> song.takes.any { it.id == id && it.withBase } },
             trimStartMs = song.trimStartMs,
             trimEndMs = song.trimEndMs,
+            cuts = song.cuts,
         )
         mixOverride = null
         applyMix()
@@ -322,6 +327,12 @@ class PlayerEngine private constructor(context: Context) {
         applyMix()
     }
 
+    /** A take's file or place changed for good (it was cut): prepare it again if it is heard. */
+    fun reloadTake(take: Take) {
+        takeVoices.remove(take.id)
+        if (_state.value.voiceTakeId == take.id) loadTakeVoice(take)
+    }
+
     /** A take was deleted: forget it, and go back to the original voice if it was chosen. */
     fun forgetTake(takeId: String) {
         takeVoices.remove(takeId)
@@ -401,26 +412,34 @@ class PlayerEngine private constructor(context: Context) {
     fun moveToPlayStart() {
         if (player.playbackState == Player.STATE_ENDED) player.seekTo(_state.value.loop?.startMs ?: _state.value.trimStartMs)
         else if (_state.value.loop == null && !insideTrim(positionMs)) player.seekTo(_state.value.trimStartMs)
+        else Cuts.partAt(positionMs, _state.value.cuts)?.let { player.seekTo(it.endMs) }
     }
 
     // --- the useful part of the song ---
 
     private var trimMessage: PlayerMessage? = null
 
+    /** Jumps over the pieces cut in the middle; inside a loop, back to its start if the piece ends after it. */
+    private val middleCuts = CutSkipper(player, after = { part -> _state.value.loop?.takeIf { part.endMs >= it.endMs }?.startMs ?: part.endMs })
+
     private fun insideTrim(ms: Long): Boolean {
         val s = _state.value
-        return ms >= s.trimStartMs && (s.trimEndMs <= 0 || ms < s.trimEndMs)
+        return ms >= s.trimStartMs && (s.trimEndMs <= 0 || ms < s.trimEndMs) && !Cuts.isRemoved(ms, s.cuts)
     }
 
-    /** Keeps playback inside [start, end] (0 = no limit); e.g. without the talk before a rehearsal. */
-    fun setTrim(song: Song, startMs: Long, endMs: Long) {
+    /**
+     * Keeps playback inside [start, end] (0 = no limit) and out of [cuts]; e.g. without the talk
+     * before, between and after the runs of a rehearsal.
+     */
+    fun setTrim(song: Song, startMs: Long, endMs: Long, cuts: List<TrimRange>) {
         if (_state.value.songId != song.id) return
-        _state.update { it.copy(trimStartMs = startMs, trimEndMs = endMs) }
+        _state.update { it.copy(trimStartMs = startMs, trimEndMs = endMs, cuts = cuts) }
         refreshTrim()
-        if (!insideTrim(positionMs)) seekTo(startMs)
+        if (!insideTrim(positionMs)) seekTo(Cuts.skip(positionMs, cuts).takeIf { insideTrim(it) } ?: startMs)
     }
 
     private fun refreshTrim() {
+        middleCuts.set(_state.value.cuts)
         trimMessage?.cancel()
         trimMessage = null
         val end = _state.value.trimEndMs.takeIf { it > 0 } ?: return
@@ -439,9 +458,11 @@ class PlayerEngine private constructor(context: Context) {
 
     fun pause() = player.pause()
 
+    /** Moves to [ms]; inside a piece cut in the middle, to the end of that piece. */
     fun seekTo(ms: Long) {
         val duration = _state.value.durationMs
-        player.seekTo(if (duration > 0) ms.coerceIn(0, duration) else ms.coerceAtLeast(0))
+        val target = Cuts.skip(ms, _state.value.cuts)
+        player.seekTo(if (duration > 0) target.coerceIn(0, duration) else target.coerceAtLeast(0))
     }
 
     fun seekBy(deltaMs: Long) = seekTo(positionMs + deltaMs)

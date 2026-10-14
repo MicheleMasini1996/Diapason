@@ -13,10 +13,34 @@ data class Library(
 ) {
     fun song(id: String?): Song? = songs.firstOrNull { it.id == id }
 
-    /** Songs that are versions of [title] (same [titleKey]), e.g. the original and the instrumental. */
+    // Worked out once per version of the library (not saved: delegated properties are skipped).
+    private val titleKeys: Set<String> by lazy { songs.mapTo(HashSet()) { titleKey(it.title) } }
+    private val groupKeys: Map<String, String> by lazy { songs.associate { it.id to groupKey(it.title, titleKeys).ifEmpty { it.id } } }
+
+    /** The group of versions [song] is in (see [groupKey]); a song without a title is alone. */
+    fun groupOf(song: Song): String = groupKeys[song.id] ?: groupKey(song.title, titleKeys).ifEmpty { song.id }
+
+    /** The group of versions of a song called [title] (empty for no title). */
+    fun groupOf(title: String): String = groupKey(title, titleKeys)
+
+    /** What tells [song] apart from the other versions ("bridge", "full band"…), if anything. */
+    fun partOf(song: Song): String? = versionPart(song.title, titleKeys)
+
+    /**
+     * Songs that are versions of [title] (same group, see [groupKey]): the original, the
+     * instrumental, "Title - bridge"…
+     */
     fun songsTitled(title: String): List<Song> {
-        val key = titleKey(title)
-        return if (key.isEmpty()) emptyList() else songs.filter { titleKey(it.title) == key }
+        val key = groupOf(title)
+        return if (key.isEmpty()) emptyList() else songs.filter { groupOf(it) == key }
+    }
+
+    /** The name of a group of versions: its main title (not "… - bridge"), from the newest such version. */
+    fun groupTitle(versions: List<Song>): String {
+        val first = versions.firstOrNull() ?: return ""
+        val key = groupOf(first)
+        val main = versions.filter { titleKey(it.title) == key }.maxByOrNull { it.date.takeIf { d -> d > 0 } ?: it.addedAt }
+        return cleanTitle(main?.title ?: mainTitle(first.title, titleKeys))
     }
 
     /**
@@ -43,7 +67,7 @@ data class Song(
     val fileName: String,
     /** Name of the file the user imported, shown when there is no title. */
     val originalName: String = "",
-    val durationMs: Long = 0,
+    override val durationMs: Long = 0,
     val addedAt: Long,
     /**
      * Day this version was recorded or played: from the file name ("23062026-…") or the file
@@ -69,8 +93,10 @@ data class Song(
     /** The voice heard over the base: null = the original one, else one of [takes]. */
     val voiceTakeId: String? = null,
     /** The useful part (e.g. without the chatter before a rehearsal); 0 = from the start / to the end. */
-    val trimStartMs: Long = 0,
-    val trimEndMs: Long = 0,
+    override val trimStartMs: Long = 0,
+    override val trimEndMs: Long = 0,
+    /** Talk in the middle, skipped while playing (see [Cuttable]). */
+    override val cuts: List<TrimRange> = emptyList(),
     /** Start/end the app suggests cutting at, until the user accepts or dismisses it. */
     val trimSuggestion: TrimRange? = null,
     /** The suggestion was looked for (and answered, if there was one): do not ask again. */
@@ -79,7 +105,7 @@ data class Song(
     val voiceScore: SingingScore? = null,
     /** Lyrics, chords, scores: PDFs or photos attached to the song. */
     val documents: List<SongDocument> = emptyList(),
-) {
+) : Cuttable {
     val pitchScale: Double get() = pitchScale(semitones, cents)
 }
 
@@ -99,7 +125,7 @@ data class Take(
     val name: String,
     val fileName: String,
     val createdAt: Long,
-    val durationMs: Long = 0,
+    override val durationMs: Long = 0,
     /** True when the song played during the recording: the take can be heard over it again. */
     val withBase: Boolean = false,
     /** Where the song was when the recording started. */
@@ -115,15 +141,17 @@ data class Take(
     /** Headphones or speaker the song played through while recording (see AudioOutputs). */
     val output: String = "",
     /** The part that counts, in the take's own time (talking before singing is cut); 0 = whole. */
-    val trimStartMs: Long = 0,
-    val trimEndMs: Long = 0,
+    override val trimStartMs: Long = 0,
+    override val trimEndMs: Long = 0,
+    /** Pieces skipped in the middle, in the take's own time. */
+    override val cuts: List<TrimRange> = emptyList(),
     /** Suggested cut (where the singing starts and ends), until accepted or dismissed. */
     val trimSuggestion: TrimRange? = null,
     val trimReviewed: Boolean = false,
     val score: SingingScore? = null,
     /** Who sang it, when it came from a friend (empty = the user). */
     val sharedBy: String = "",
-) {
+) : Cuttable {
     /** "Presa 1", or "Presa 1 · Marco" for a friend's take. */
     val label: String get() = if (sharedBy.isBlank()) name else "$name · $sharedBy"
 
@@ -188,13 +216,17 @@ data class Recording(
     val name: String = "",
     val fileName: String,
     val createdAt: Long,
-    val durationMs: Long = 0,
+    override val durationMs: Long = 0,
     val sampleRate: Int = 0,
     val channels: Int = 0,
     val sizeBytes: Long = 0,
     /** Who sang it, when it came from a friend (empty = the user). */
     val sharedBy: String = "",
-)
+    /** Parts skipped while playing (talk before, between or after the singing); 0 = whole. */
+    override val trimStartMs: Long = 0,
+    override val trimEndMs: Long = 0,
+    override val cuts: List<TrimRange> = emptyList(),
+) : Cuttable
 
 /** A folder of songs. Its order is kept, so it also works as a setlist (scaletta). */
 @Serializable

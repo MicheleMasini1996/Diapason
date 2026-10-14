@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Cut page -->
+    <string name="cut_menu">Taglia…</string>
+    <string name="cut_title">Taglia · %1$s</string>
+    <string name="cut_undo">Annulla</string>
+    <string name="cut_loading">Lettura dell\'audio…</string>
+    <string name="cut_no_waveform">Non riesco a disegnare questo file, ma puoi tagliarlo ascoltando.</string>
+    <string name="cut_cursor">cursore</string>
+    <string name="cut_selected_edge">bordo scelto: %1$s</string>
+    <string name="cut_zoom_in">Ingrandisci</string>
+    <string name="cut_zoom_out">Riduci</string>
+    <string name="cut_zoom_fit">Tutto il file</string>
+    <string name="cut_hear">Ascolta il taglio</string>
+    <string name="cut_play">Riproduci</string>
+    <string name="cut_pause">Pausa</string>
+    <string name="cut_nudge_cursor">I pulsanti spostano il cursore.</string>
+    <string name="cut_nudge_edge">I pulsanti spostano il bordo scelto.</string>
+    <string name="cut_start_here">Inizia qui</string>
+    <string name="cut_end_here">Finisci qui</string>
+    <string name="cut_remove_from">Togli da qui</string>
+    <string name="cut_remove_to">…a qui (da %1$s)</string>
+    <string name="cut_split_here">Dividi qui</string>
+    <string name="cut_keep_all">Tieni tutto</string>
+    <string name="cut_hint">Tocca la forma d\'onda per spostare il cursore: i pulsanti sopra agiscono lì. Trascina una maniglia rotonda per spostare il bordo di una parte tolta, oppure toccala e regolala con i pulsanti. Con due dita ingrandisci.</string>
+    <string name="cut_removed_total">Parti tolte (%1$s in tutto)</string>
+    <string name="cut_part">%1$s – %2$s</string>
+    <string name="cut_split_at">Divisione a %1$s</string>
+    <string name="cut_restore">Rimetti questa parte</string>
+    <string name="cut_save_hint">Salva: le parti tolte vengono saltate e puoi rimetterle dopo. Elimina per sempre: vengono tolte dal file.</string>
+    <string name="cut_for_good">Elimina per sempre</string>
+    <string name="cut_for_good_title">Eliminare per sempre?</string>
+    <string name="cut_for_good_message">%1$s verranno tolti dal file. Non si può annullare.</string>
+    <string name="cut_note_takes">Le prese cantate sopra queste parti vengono tagliate negli stessi punti, così restano a tempo con il brano.</string>
+    <string name="cut_note_take_over_base">Questa presa è cantata sopra il brano: vengono tolti solo l\'inizio e la fine. I pezzi in mezzo restano saltati (muti), così il resto resta a tempo.</string>
+    <string name="cut_working">Taglio in corso…</string>
+    <string name="cut_failed">Non sono riuscito a tagliare questo file.</string>
+    <string name="cut_done">Fatto: %1$s tolti dal file.</string>
+    <string name="cut_wait_separation">Aspetta che finisca la separazione della voce di questo brano.</string>
+    <string name="cut_split_hint_songs">Ogni pezzo diventa un nuovo brano, senza le parti tolte.</string>
+    <string name="cut_split_hint_recordings">Ogni pezzo diventa una nuova registrazione, senza le parti tolte.</string>
+    <string name="cut_split_button">Dividi in %1$d…</string>
+    <plurals name="cut_split_title_songs">
+        <item quantity="one">%d nuovo brano</item>
+        <item quantity="other">%d nuovi brani</item>
+    </plurals>
+    <plurals name="cut_split_title_recordings">
+        <item quantity="one">%d nuova registrazione</item>
+        <item quantity="other">%d nuove registrazioni</item>
+    </plurals>
+    <string name="cut_piece">Pezzo %1$d · %2$s – %3$s (%4$s tenuti)</string>
+    <string name="cut_piece_empty">Tutto tolto: da questo pezzo non nasce niente.</string>
+    <string name="cut_piece_title">Titolo</string>
+    <string name="cut_delete_original">Poi elimina l\'originale</string>
+    <plurals name="cut_delete_takes">
+        <item quantity="one">Viene eliminata anche la sua presa.</item>
+        <item quantity="other">Vengono eliminate anche le sue %d prese.</item>
+    </plurals>
+    <string name="cut_split_confirm">Dividi</string>
+    <plurals name="cut_done_split_songs">
+        <item quantity="one">%d nuovo brano aggiunto.</item>
+        <item quantity="other">%d nuovi brani aggiunti.</item>
+    </plurals>
+    <plurals name="cut_done_split_recordings">
+        <item quantity="one">%d nuova registrazione aggiunta.</item>
+        <item quantity="other">%d nuove registrazioni aggiunte.</item>
+    </plurals>
+
+    <!-- Sending several audio files -->
+    <string name="share_audio_send">Invia</string>
+    <string name="share_audio_preparing">Preparo i file…</string>
+    <string name="share_audio_chooser_many">%1$d file audio</string>
+    <string name="library_select_all">Seleziona tutti</string>
+    <string name="share_versions_title">Versioni di ogni brano</string>
+    <string name="share_versions_all">Tutte le versioni</string>
+    <string name="share_versions_newest">Solo la più recente</string>
+    <string name="share_versions_choose">Scegli le versioni</string>
+</resources>

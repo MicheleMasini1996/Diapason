@@ -15,8 +15,18 @@ import it.michele.diapason.audio.recorder.SyncCorrections
 import it.michele.diapason.audio.recorder.TakeController
 import it.michele.diapason.audio.separation.SeparationManager
 import it.michele.diapason.data.SettingsRepository
+import it.michele.diapason.library.Cuts
 import it.michele.diapason.library.Library
+import it.michele.diapason.library.LibraryCutter
 import it.michele.diapason.library.LibraryRepository
+import it.michele.diapason.library.Folder
+import it.michele.diapason.library.day
+import it.michele.diapason.library.versionsOf
+import it.michele.diapason.library.TrimRange
+import it.michele.diapason.library.removedParts
+import it.michele.diapason.ui.components.OutgoingAudio
+import it.michele.diapason.ui.components.formatTime
+import it.michele.diapason.ui.components.prepareAudio
 import it.michele.diapason.library.SavedLoop
 import it.michele.diapason.library.Song
 import it.michele.diapason.library.SongDocument
@@ -76,6 +86,9 @@ data class IncomingPackage(val uri: Uri, val manifest: PackageManifest)
 
 /** One song in the list, with all its versions (files with the same title), newest first. */
 data class SongGroup(val key: String, val title: String, val artist: String, val versions: List<Song>)
+
+/** A place in a folder: the song put there ([songId]) and all its versions. */
+data class FolderEntry(val songId: String, val group: SongGroup)
 
 /** Library list, folders and the open song's page. Playback itself lives in [PlayerEngine]. */
 class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : AndroidViewModel(app) {
@@ -142,22 +155,29 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /**
-     * The visible songs with the versions of one song (same title, see [titleKey]) together, in
-     * the order of the list. A group with one song is shown as a plain row.
+     * The visible songs with the versions of one song (same group, see [Library.groupOf])
+     * together, in the order of the list. A group with one song is shown as a plain row.
      */
-    val visibleGroups: StateFlow<List<SongGroup>> = visibleSongs
-        .map { songs ->
-            songs.groupBy { titleKey(it.title).ifEmpty { it.id } }.map { (key, versions) ->
-                val newestFirst = versions.sortedByDescending { it.date }
-                SongGroup(
-                    key = key,
-                    title = if (versions.size == 1) versions[0].title else cleanTitle(newestFirst[0].title),
-                    artist = versions.firstNotNullOfOrNull { it.artist.ifBlank { null } }.orEmpty(),
-                    versions = newestFirst,
-                )
-            }
+    val visibleGroups: StateFlow<List<SongGroup>> = combine(visibleSongs, library) { songs, lib ->
+        songs.groupBy { lib.groupOf(it) }.map { (key, versions) -> group(lib, key, versions) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private fun group(lib: Library, key: String, versions: List<Song>): SongGroup {
+        val newestFirst = versions.sortedByDescending { it.day }
+        return SongGroup(
+            key = key,
+            title = if (versions.size == 1) versions[0].title else lib.groupTitle(newestFirst),
+            artist = versions.firstNotNullOfOrNull { it.artist.ifBlank { null } }.orEmpty(),
+            versions = newestFirst,
+        )
+    }
+
+    /** The places of a folder, each with every version of its song in the library (like the Songs list). */
+    fun folderGroups(lib: Library, folder: Folder): List<FolderEntry> =
+        folder.songIds.mapNotNull { id ->
+            val song = lib.song(id) ?: return@mapNotNull null
+            FolderEntry(id, group(lib, lib.groupOf(song), lib.versionsOf(song)))
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Groups opened to show their versions (by [SongGroup.key]). */
     private val _expanded = MutableStateFlow<Set<String>>(emptySet())
@@ -168,8 +188,7 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
     }
 
     /** All versions of [song] in the library (itself included), newest first. */
-    fun versionsOf(lib: Library, song: Song): List<Song> =
-        lib.songsTitled(song.title).ifEmpty { listOf(song) }.sortedByDescending { it.date }
+    fun versionsOf(lib: Library, song: Song): List<Song> = lib.versionsOf(song)
 
     fun setQuery(q: String) {
         _query.value = q
@@ -234,6 +253,37 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
 
     fun setFolderOrder(folderId: String, songIds: List<String>) {
         viewModelScope.launch { repository.setFolderOrder(folderId, songIds) }
+    }
+
+    /** Selects these songs (e.g. all of a folder), or none when they all are selected. */
+    fun selectAll(songs: List<Song>) {
+        val ids = songs.map { it.id }.toSet()
+        _selection.value = if (_selection.value.containsAll(ids)) emptySet() else ids
+    }
+
+    // --- sending audio files ---
+
+    private val _preparingAudio = MutableStateFlow(false)
+    /** Files are being made ready to send (cut where the songs have soft cuts). */
+    val preparingAudio: StateFlow<Boolean> = _preparingAudio.asStateFlow()
+
+    /**
+     * The audio files of [songs], as they sound in the app (parts skipped by a soft cut are left
+     * out), named after the songs, handed to [onReady] for the share sheet.
+     */
+    fun prepareSongsToSend(songs: List<Song>, onReady: (List<File>) -> Unit) {
+        if (songs.isEmpty()) return
+        viewModelScope.launch {
+            _preparingAudio.value = true
+            try {
+                onReady(prepareAudio(getApplication(), songs.map { OutgoingAudio(repository.songFile(it), it.title, it.removedParts(), it.durationMs) }))
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _message.value = LibraryMessage(text(R.string.share_failed))
+            } finally {
+                _preparingAudio.value = false
+            }
+        }
     }
 
     // --- songs ---
@@ -552,10 +602,6 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
     /** Hears [take] over the base instead of the original voice (null = original / none). */
     fun selectVoice(song: Song, take: Take?) = engine.selectVoice(song, take)
 
-    /** Waveform of a take, for cutting it. */
-    suspend fun takeWaveform(take: Take): FloatArray? =
-        Waveform.load(repository.takeFile(take), File(repository.waveformDir, "take-${take.id}.bin"))
-
     /** Keeps [startMs]..[endMs] of a take (0 = from the start / to the end); the score is redone. */
     fun setTakeTrim(song: Song, take: Take, startMs: Long, endMs: Long) {
         viewModelScope.launch {
@@ -588,8 +634,133 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
                     voiceScore = null, takes = s.takes.map { it.copy(score = null) },
                 )
             }
-            engine.setTrim(song, startMs, endMs)
+            engine.setTrim(song, startMs, endMs, song.cuts)
             coach.refresh(song.id)
+        }
+    }
+
+    // --- the cut page: soft cuts, cuts for good, splitting ---
+
+    private val cutter = LibraryCutter(repository)
+
+    private val _cutting = MutableStateFlow(false)
+    /** A cut for good or a split is being written. */
+    val cutting: StateFlow<Boolean> = _cutting.asStateFlow()
+
+    /** Where the cut page keeps the detailed waveform of a song or a take. */
+    fun cutWaveformCache(song: Song) = File(repository.waveformDir, "${song.id}.detail.bin")
+    fun cutWaveformCache(take: Take) = File(repository.waveformDir, "take-${take.id}.detail.bin")
+
+    private fun separating(song: Song) = separation.state.value.let { it.songId == song.id && it.step != null }
+
+    /** Saves a soft cut of the song ([removed] is skipped while playing); all scores are redone. */
+    fun setSongCut(song: Song, removed: List<TrimRange>, durationMs: Long) {
+        val soft = Cuts.asSoftCut(removed, durationMs)
+        viewModelScope.launch {
+            repository.updateSong(song.id) { s ->
+                s.copy(
+                    trimStartMs = soft.trimStartMs, trimEndMs = soft.trimEndMs, cuts = soft.middle,
+                    trimSuggestion = null, trimReviewed = true,
+                    voiceScore = null, takes = s.takes.map { it.copy(score = null) },
+                )
+            }
+            engine.setTrim(song, soft.trimStartMs, soft.trimEndMs, soft.middle)
+            coach.refresh(song.id)
+        }
+    }
+
+    /** Takes [removed] out of the song's file for good (and out of what depends on it). */
+    fun cutSongForGood(song: Song, removed: List<TrimRange>, durationMs: Long, onDone: () -> Unit) {
+        if (separating(song)) {
+            _message.value = LibraryMessage(text(R.string.cut_wait_separation))
+            onDone()
+            return
+        }
+        viewModelScope.launch {
+            _cutting.value = true
+            val wasOpen = engine.state.value.songId == song.id
+            takes.stopPlayback()
+            if (wasOpen) engine.close()
+            try {
+                val updated = cutter.cutSong(song.id, removed, durationMs)
+                updated.takes.forEach(engine::reloadTake)
+                _message.value = LibraryMessage(text(R.string.cut_done, formatTime(Cuts.length(Cuts.normalize(removed, durationMs)))))
+                if (wasOpen) engine.open(updated)
+                coach.refresh(song.id)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                android.util.Log.w("Cut", "Cutting ${song.id} failed", e)
+                _message.value = LibraryMessage(text(R.string.cut_failed))
+                if (wasOpen) repository.library.value.song(song.id)?.let(engine::open)
+            } finally {
+                _cutting.value = false
+                onDone()
+            }
+        }
+    }
+
+    /** New songs from the pieces of [song] (see [LibraryCutter.splitSong]); opens the first one. */
+    fun splitSong(song: Song, removed: List<TrimRange>, splits: List<Long>, titles: List<String>, deleteOriginal: Boolean, durationMs: Long, onDone: () -> Unit) {
+        if (separating(song)) {
+            _message.value = LibraryMessage(text(R.string.cut_wait_separation))
+            onDone()
+            return
+        }
+        viewModelScope.launch {
+            _cutting.value = true
+            try {
+                if (deleteOriginal && engine.state.value.songId == song.id) engine.close()
+                val songs = cutter.splitSong(song.id, removed, splits, titles, durationMs, deleteOriginal)
+                _message.value = LibraryMessage(plural(R.plurals.cut_done_split_songs, songs.size))
+                if (openSongId.value == song.id) openSong(songs.first())
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                android.util.Log.w("Cut", "Splitting ${song.id} failed", e)
+                _message.value = LibraryMessage(text(R.string.cut_failed))
+            } finally {
+                _cutting.value = false
+                onDone()
+            }
+        }
+    }
+
+    /** Saves a soft cut of a take: [removed] is not heard; its score is redone. */
+    fun setTakeCut(song: Song, take: Take, removed: List<TrimRange>, durationMs: Long) {
+        val soft = Cuts.asSoftCut(removed, durationMs)
+        viewModelScope.launch {
+            repository.updateSong(song.id) { s ->
+                s.copy(
+                    takes = s.takes.map {
+                        if (it.id != take.id) it else it.copy(
+                            trimStartMs = soft.trimStartMs, trimEndMs = soft.trimEndMs, cuts = soft.middle,
+                            trimSuggestion = null, trimReviewed = true, score = null,
+                        )
+                    },
+                )
+            }
+            repository.library.value.song(song.id)?.takes?.firstOrNull { it.id == take.id }?.let(engine::takeChanged)
+            coach.refresh(song.id)
+        }
+    }
+
+    /** Takes [removed] out of a take's file for good (see [LibraryCutter.cutTake]). */
+    fun cutTakeForGood(song: Song, take: Take, removed: List<TrimRange>, durationMs: Long, onDone: () -> Unit) {
+        viewModelScope.launch {
+            _cutting.value = true
+            takes.stopPlayback()
+            try {
+                val updated = cutter.cutTake(song.id, take.id, removed, durationMs)
+                engine.reloadTake(updated)
+                _message.value = LibraryMessage(text(R.string.cut_done, formatTime(Cuts.length(Cuts.normalize(removed, durationMs)))))
+                coach.refresh(song.id)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                android.util.Log.w("Cut", "Cutting take ${take.id} failed", e)
+                _message.value = LibraryMessage(text(R.string.cut_failed))
+            } finally {
+                _cutting.value = false
+                onDone()
+            }
         }
     }
 

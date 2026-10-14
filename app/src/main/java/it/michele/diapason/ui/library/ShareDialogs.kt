@@ -40,6 +40,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.michele.diapason.R
 import it.michele.diapason.data.SettingsRepository
 import it.michele.diapason.library.LibraryChoice
+import it.michele.diapason.library.VersionChoice
+import it.michele.diapason.library.day
+import androidx.compose.material3.RadioButton
 import it.michele.diapason.library.LibraryRepository
 import it.michele.diapason.library.ShareChoice
 import it.michele.diapason.library.SharePackages
@@ -245,6 +248,19 @@ private fun CheckRow(checked: Boolean, text: String, detail: String? = null, onT
 }
 
 @Composable
+private fun RadioRow(selected: Boolean, text: String, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+    ) {
+        RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(10.dp))
+        Text(text)
+    }
+}
+
+@Composable
 private fun Hint(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
@@ -269,13 +285,20 @@ fun ShareLibraryDialog(onDismiss: () -> Unit) {
     var withTakes by remember { mutableStateOf(true) }
     var withRecordings by remember { mutableStateOf(true) }
     var withStems by remember { mutableStateOf(false) }
+    var versions by remember { mutableStateOf(VersionChoice.ALL) }
+    var leftOut by remember { mutableStateOf<Set<String>>(emptySet()) }
     var building by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
 
-    val choice = LibraryChoice(folderIds, unfiled, withTakes, withRecordings, withStems)
+    val choice = LibraryChoice(folderIds, unfiled, withTakes, withRecordings, withStems, versions, leftOut)
+    // Songs with more than one version among those that could be sent: the user may choose.
+    val withVersions = remember(library, folderIds, unfiled) {
+        choice.candidates(library).groupBy { library.groupOf(it) }.values.filter { it.size > 1 }.map { g -> g.sortedByDescending { it.day } }
+    }
     val songs = remember(library, folderIds, unfiled) { choice.songs(library) }
-    val filed = remember(library) { library.folders.flatMapTo(HashSet()) { it.songIds } }
-    val hasUnfiled = library.songs.any { it.id !in filed }
+    // A song is in a folder when one of its versions is (the folder shows them all).
+    val filed = remember(library) { library.folders.flatMap { it.songIds }.mapNotNull { library.song(it) }.mapTo(HashSet()) { library.groupOf(it) } }
+    val hasUnfiled = library.songs.any { library.groupOf(it) !in filed }
 
     // File sizes, to say how big the package is.
     val sizes by produceState<LibrarySizes?>(null, library) {
@@ -331,6 +354,35 @@ fun ShareLibraryDialog(onDismiss: () -> Unit) {
                     }
                 }
                 if (hasUnfiled) CheckRow(unfiled, stringResource(R.string.share_library_unfiled)) { unfiled = !unfiled }
+                if (withVersions.isNotEmpty()) {
+                    Spacer(Modifier.size(8.dp))
+                    Text(stringResource(R.string.share_versions_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    RadioRow(versions == VersionChoice.ALL, stringResource(R.string.share_versions_all)) { versions = VersionChoice.ALL }
+                    RadioRow(versions == VersionChoice.NEWEST, stringResource(R.string.share_versions_newest)) { versions = VersionChoice.NEWEST }
+                    RadioRow(versions == VersionChoice.CHOSEN, stringResource(R.string.share_versions_choose)) { versions = VersionChoice.CHOSEN }
+                    if (versions == VersionChoice.CHOSEN) {
+                        withVersions.forEach { group ->
+                            Text(
+                                library.groupTitle(group),
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(start = 12.dp, top = 6.dp),
+                            )
+                            group.forEach { song ->
+                                CheckRow(
+                                    checked = song.id !in leftOut,
+                                    text = versionLabel(library, song),
+                                    // Length and size: two versions of the same day still differ.
+                                    detail = listOfNotNull(
+                                        song.durationMs.takeIf { it > 0 }?.let { formatTime(it) },
+                                        sizes?.song?.get(song.id)?.let { formatSize(it) },
+                                    ).joinToString(" · "),
+                                ) { leftOut = if (song.id in leftOut) leftOut - song.id else leftOut + song.id }
+                            }
+                        }
+                    }
+                }
                 Spacer(Modifier.size(8.dp))
                 if (songs.any { it.takes.isNotEmpty() }) {
                     CheckRow(withTakes, stringResource(R.string.share_library_takes, formatSize(takesSize))) { withTakes = !withTakes }

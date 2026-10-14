@@ -74,6 +74,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.automirrored.outlined.Send
+import it.michele.diapason.library.day
+import it.michele.diapason.library.Library
+import it.michele.diapason.ui.components.shareAudioFiles
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -217,9 +222,19 @@ private fun LibraryHome(vm: LibraryViewModel, onOpenSettings: () -> Unit, onDial
 
     Column(Modifier.fillMaxSize()) {
         if (selection.isNotEmpty()) {
+            val context = LocalContext.current
+            val sending by vm.preparingAudio.collectAsStateWithLifecycle()
+            val title = sendTitle(selection.mapNotNull { library.song(it) })
             SelectionBar(
                 count = selection.size,
                 onClose = vm::clearSelection,
+                onSend = {
+                    vm.prepareSongsToSend(selection.mapNotNull { library.song(it) }) { files ->
+                        context.shareAudioFiles(files, title)
+                        vm.clearSelection()
+                    }
+                },
+                sending = sending,
                 onFolders = { onDialog(LibraryDialog.PutInFolders(selection.toList())) },
                 onDelete = { onDialog(LibraryDialog.DeleteSelection(selection.size)) },
             )
@@ -288,7 +303,7 @@ private fun LibraryHome(vm: LibraryViewModel, onOpenSettings: () -> Unit, onDial
 }
 
 @Composable
-private fun SelectionBar(count: Int, onClose: () -> Unit, onFolders: () -> Unit, onDelete: () -> Unit) {
+private fun SelectionBar(count: Int, onClose: () -> Unit, onSend: () -> Unit, sending: Boolean, onFolders: () -> Unit, onDelete: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.primaryContainer) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -302,11 +317,8 @@ private fun SelectionBar(count: Int, onClose: () -> Unit, onFolders: () -> Unit,
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = onFolders) {
-                Icon(Icons.Outlined.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.library_to_folder))
-            }
+            SendButton(sending, onSend)
+            IconButton(onClick = onFolders) { Icon(Icons.Outlined.CreateNewFolder, contentDescription = stringResource(R.string.library_to_folder)) }
             IconButton(onClick = onDelete) { Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.library_delete)) }
         }
     }
@@ -401,12 +413,9 @@ private fun SongsSection(vm: LibraryViewModel, onAdd: () -> Unit, onDialog: (Lib
                         items(group.versions, key = { it.id }) { song ->
                             SongRow(
                                 song = song,
-                                title = formatDay(song.date.takeIf { it > 0 } ?: song.addedAt),
-                                // The file name may tell which version it is ("full band", "v4"…).
-                                details = listOfNotNull(
-                                    song.durationMs.takeIf { it > 0 }?.let(::formatTime),
-                                    song.title.takeIf { it != group.title },
-                                ).joinToString(" · "),
+                                title = versionLabel(library, song),
+                                titleLines = 2,
+                                details = versionDetails(library, song, group),
                                 isCurrent = player.songId == song.id,
                                 isPlaying = player.songId == song.id && player.isPlaying,
                                 selected = song.id in selection,
@@ -528,6 +537,25 @@ private fun FolderCard(folder: Folder, songCount: Int, totalMs: Long, onOpen: ()
 
 // --- Rows, menus, small pieces ---
 
+/** "Send" in a selection bar: the share sheet with the audio files; a spinner while they are made ready. */
+@Composable
+internal fun SendButton(sending: Boolean, onSend: () -> Unit) {
+    TextButton(onClick = onSend, enabled = !sending) {
+        if (sending) {
+            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+        } else {
+            Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = null, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(R.string.share_audio_send))
+    }
+}
+
+/** Title of the share sheet: the song's name, or "3 audio files". */
+@Composable
+internal fun sendTitle(songs: List<Song>): String =
+    songs.singleOrNull()?.title ?: stringResource(R.string.share_audio_chooser_many, songs.size)
+
 /** One song: what it is, and at a glance what it contains (loops, recordings, separation, speed). */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -541,8 +569,12 @@ internal fun SongRow(
     onLongClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     title: String = song.title,
+    /** Lines the title may take (2 for "13 Oct 2026 - bridge without solo"). */
+    titleLines: Int = 1,
     /** Second line; by default artist, length and date. */
     details: String? = null,
+    /** Shown instead of the second line's text (e.g. the choice of version in a folder). */
+    subtitle: (@Composable () -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
     menu: @Composable () -> Unit,
 ) {
@@ -584,7 +616,7 @@ internal fun SongRow(
                 title,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
-                maxLines = 1,
+                maxLines = titleLines,
                 overflow = TextOverflow.Ellipsis,
                 color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             )
@@ -594,7 +626,9 @@ internal fun SongRow(
                     song.durationMs.takeIf { it > 0 }?.let(::formatTime),
                     song.date.takeIf { it > 0 }?.let(::formatDay),
                 ).joinToString(" · ")
-                if (line.isNotEmpty()) {
+                if (subtitle != null) {
+                    Box(Modifier.weight(1f, fill = false)) { subtitle() }
+                } else if (line.isNotEmpty()) {
                     Text(
                         line,
                         style = MaterialTheme.typography.bodySmall,
@@ -614,9 +648,20 @@ internal fun SongRow(
     }
 }
 
-/** A song with several versions: tap to show or hide their dates. */
+/** "13 Oct 2026 - bridge": the day of a version, and what tells it apart if its title says it. */
+internal fun versionLabel(library: Library, song: Song): String =
+    formatDay(song.day) + (library.partOf(song)?.let { " - $it" } ?: "")
+
+/** Second line of a version: its length, and its full title when the label does not say enough. */
+internal fun versionDetails(library: Library, song: Song, group: SongGroup): String =
+    listOfNotNull(
+        song.durationMs.takeIf { it > 0 }?.let(::formatTime),
+        song.title.takeIf { library.partOf(song) == null && it != group.title },
+    ).joinToString(" · ")
+
+/** A song with several versions: tap to show or hide them. [trailing] sits next to the arrow. */
 @Composable
-private fun VersionsRow(
+internal fun VersionsRow(
     group: SongGroup,
     expanded: Boolean,
     isCurrent: Boolean,
@@ -625,6 +670,7 @@ private fun VersionsRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -673,8 +719,10 @@ private fun VersionsRow(
                 if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                 contentDescription = stringResource(if (expanded) R.string.library_hide_versions else R.string.library_show_versions),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(12.dp),
+                // Less room around the arrow when a button follows (in a folder).
+                modifier = Modifier.padding(if (trailing != null) 4.dp else 12.dp),
             )
+            trailing?.invoke()
         }
     }
 }
@@ -877,9 +925,8 @@ private fun LibraryDialogs(vm: LibraryViewModel, dialog: LibraryDialog?, setDial
             onConfirm = { chosen -> vm.addToFolders(dialog.songIds, chosen.map { it.id }.toSet()); close() },
         )
         is LibraryDialog.AddSongs -> SongPickerDialog(
-            songs = library.songs,
-            alreadyIn = dialog.folder.songIds.toSet(),
-            folderName = dialog.folder.name,
+            library = library,
+            folder = dialog.folder,
             onDismiss = close,
             onConfirm = { ids -> vm.addToFolders(ids, setOf(dialog.folder.id)); close() },
         )

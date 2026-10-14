@@ -72,6 +72,8 @@ data class PackageSong(
     /** The useful part of the song (talk before or after cut away). */
     val trimStartMs: Long = 0,
     val trimEndMs: Long = 0,
+    /** Talk in the middle, skipped (older versions of the app ignore it). */
+    val cuts: List<TrimRange> = emptyList(),
 )
 
 @Serializable
@@ -92,6 +94,9 @@ data class ShareChoice(
     val loopsAndNotes: Boolean,
 )
 
+/** Which versions of each song go into a library package. */
+enum class VersionChoice { ALL, NEWEST, CHOSEN }
+
 /** What the user chose to send with the library. */
 data class LibraryChoice(
     /** The folders sent, each with its songs. */
@@ -102,12 +107,33 @@ data class LibraryChoice(
     /** The recordings of the Voice tab. */
     val recordings: Boolean,
     val stems: Boolean,
+    val versions: VersionChoice = VersionChoice.ALL,
+    /** With [VersionChoice.CHOSEN]: the versions the user unticked. */
+    val leftOut: Set<String> = emptySet(),
 ) {
-    /** The songs sent, in library order. */
+    /**
+     * The songs sent, in library order: the versions of the songs in the chosen folders (a
+     * folder shows every version of its songs) and, if wanted, of the songs in no folder; all
+     * of them, the newest of each song, or the ones ticked, as [versions] says.
+     */
     fun songs(library: Library): List<Song> {
-        val chosen = library.folders.filter { it.id in folderIds }.flatMapTo(HashSet()) { it.songIds }
-        val filed = library.folders.flatMapTo(HashSet()) { it.songIds }
-        return library.songs.filter { it.id in chosen || (unfiled && it.id !in filed) }
+        val candidates = candidates(library)
+        return when (versions) {
+            VersionChoice.ALL -> candidates
+            VersionChoice.NEWEST -> {
+                val newest = candidates.groupBy { library.groupOf(it) }.values.mapTo(HashSet()) { same -> same.maxBy { it.day }.id }
+                candidates.filter { it.id in newest }
+            }
+            VersionChoice.CHOSEN -> candidates.filter { it.id !in leftOut }
+        }
+    }
+
+    /** Every version that could be sent (before choosing among versions). */
+    fun candidates(library: Library): List<Song> {
+        fun groupsOf(ids: Collection<String>) = ids.mapNotNull { library.song(it) }.mapTo(HashSet()) { library.groupOf(it) }
+        val chosen = groupsOf(library.folders.filter { it.id in folderIds }.flatMap { it.songIds })
+        val filed = groupsOf(library.folders.flatMap { it.songIds })
+        return library.songs.filter { val g = library.groupOf(it); g in chosen || (unfiled && g !in filed) }
     }
 
     companion object {
@@ -172,7 +198,11 @@ class SharePackages(context: Context, private val library: LibraryRepository) {
             packSong(song, songChoice, song.documents, "songs/$i/", files)
         }
         val index = chosen.withIndex().associate { (i, s) -> s.id to i }
-        val folders = lib.folders.filter { it.id in choice.folderIds }.map { f -> PackageFolder(f.name, f.songIds.mapNotNull { index[it] }) }
+        // Each place of a folder brings the versions sent of its song.
+        val byGroup = chosen.groupBy { lib.groupOf(it) }
+        val folders = lib.folders.filter { it.id in choice.folderIds }.map { f ->
+            PackageFolder(f.name, f.songIds.mapNotNull { lib.song(it) }.flatMap { byGroup[lib.groupOf(it)].orEmpty() }.mapNotNull { index[it.id] }.distinct())
+        }
         val recordings = if (choice.recordings) lib.recordings.mapIndexed { i, r -> packRecording(r, "recordings/$i", files) } else emptyList()
         val manifest = PackageManifest(
             sender = sender.trim(),
@@ -214,6 +244,7 @@ class SharePackages(context: Context, private val library: LibraryRepository) {
             },
             trimStartMs = song.trimStartMs,
             trimEndMs = song.trimEndMs,
+            cuts = song.cuts,
         )
     }
 
@@ -370,6 +401,7 @@ class SharePackages(context: Context, private val library: LibraryRepository) {
                 date = pack.date.takeIf { it > 0 } ?: now,
                 trimStartMs = pack.trimStartMs,
                 trimEndMs = pack.trimEndMs,
+                cuts = pack.cuts,
                 trimReviewed = true,
             )
             library.edit { it.copy(songs = it.songs + created) }

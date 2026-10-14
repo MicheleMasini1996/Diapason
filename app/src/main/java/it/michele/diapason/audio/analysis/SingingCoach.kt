@@ -9,6 +9,8 @@ import it.michele.diapason.library.SingingScore
 import it.michele.diapason.library.Song
 import it.michele.diapason.library.Take
 import it.michele.diapason.library.TrimRange
+import it.michele.diapason.library.Cuts
+import it.michele.diapason.library.removedParts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -145,7 +147,7 @@ class SingingCoach private constructor(context: Context) {
         val track = PitchTrack.load(PitchTrack.fileFor(stems))
             ?: PitchTrack.analyze(stems, only = 2..3)?.also { it.save(PitchTrack.fileFor(stems)) }
             ?: return
-        val notes = sungNotes(track.hz, track.hopSeconds).filter { inside(it, song.trimStartMs, song.trimEndMs) }
+        val notes = sungNotes(track.hz, track.hopSeconds).filter { kept(it, song.removedParts()) }
         val score = scoreSinging(notes, key) ?: NOT_ENOUGH
         library.updateSong(songId) { it.copy(voiceScore = score) }
     }
@@ -166,8 +168,10 @@ class SingingCoach private constructor(context: Context) {
             }
             reviewed = suggestion == null
         }
-        val kept = notes.filter { inside(it, take.trimStartMs, take.trimEndMs) }.map { toSong(it, take) }
-            .filter { inside(it, song.trimStartMs, song.trimEndMs) }
+        val takeRemoved = take.removedParts()
+        val songRemoved = song.removedParts()
+        val kept = notes.filter { kept(it, takeRemoved) }.map { toSong(it, take) }
+            .filter { kept(it, songRemoved) }
         val score = scoreSinging(kept, key) ?: NOT_ENOUGH
         library.updateSong(songId) { s ->
             s.copy(takes = s.takes.map { if (it.id == takeId) it.copy(score = score, trimSuggestion = suggestion, trimReviewed = reviewed) else it })
@@ -186,10 +190,9 @@ class SingingCoach private constructor(context: Context) {
             return SungNote(time(note.start), time(note.end), note.midi - (take.semitones + take.cents / 100.0))
         }
 
-        private fun inside(note: SungNote, startMs: Long, endMs: Long): Boolean {
-            val mid = (note.start + note.end) / 2 * 1000
-            return mid >= startMs && (endMs <= 0 || mid < endMs)
-        }
+        /** The middle of [note] is not in a part cut away. */
+        private fun kept(note: SungNote, removed: List<TrimRange>): Boolean =
+            !Cuts.isRemoved(((note.start + note.end) / 2 * 1000).toLong(), removed)
 
         @Volatile private var instance: SingingCoach? = null
 

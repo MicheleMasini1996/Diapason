@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import it.michele.diapason.library.Cuts
 import it.michele.diapason.audio.mic.PitchTrack
 import it.michele.diapason.library.Take
 import it.michele.diapason.audio.pitch.NoteFormat
@@ -75,7 +76,8 @@ class TakeCurve(private val track: PitchTrack, private val take: Take, private v
         val to = ceil(minOf(takeTime(endSec), keepTo) / hop).toInt().coerceAtMost(track.hz.size - 1)
         val move = shift - (take.semitones + take.cents / 100.0)
         for (i in from..to) {
-            val hz = track.hz[i]
+            // Pieces cut in the middle of the take are not shown either.
+            val hz = if (take.cuts.isNotEmpty() && Cuts.isRemoved((i * hop * 1000).toLong(), take.cuts)) Float.NaN else track.hz[i]
             val songTime = start + (i * hop - offset) * take.speed
             point(songTime, if (hz.isNaN()) Float.NaN else (NoteMath.frequencyToMidi(hz.toDouble(), a4) + move).toFloat())
         }

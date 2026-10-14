@@ -57,6 +57,7 @@ object TakeVoiceLoader {
             startFrame = startFrame(take, voice.songRate),
             from = index(take.trimStartMs),
             to = if (take.trimEndMs > 0) index(take.trimEndMs) else voice.samples.size,
+            gaps = take.cuts.flatMap { listOf(index(it.startMs), index(it.endMs)) }.toIntArray(),
         )
     }
 

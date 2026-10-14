@@ -125,14 +125,7 @@
     <string name="trim_accept">Taglia</string>
     <string name="trim_suggest_take">Il canto sembra andare da %1$s a %2$s: tengo solo quella parte?</string>
     <string name="trim_suggest_song">La musica sembra andare da %1$s a %2$s (prima o dopo si parla?): tengo solo quella parte?</string>
-    <string name="trim_start">Inizio %1$s</string>
-    <string name="trim_end">Fine %1$s</string>
-    <string name="trim_listen">Ascolta dall\'inizio</string>
     <string name="trim_suggested">Proposta</string>
-    <string name="trim_all">Tutto</string>
-    <string name="trim_menu">Taglia inizio e fine</string>
-    <string name="trim_title_song">Parte del brano da tenere</string>
-    <string name="trim_title_take">Parte della presa da tenere</string>
     <string name="guide_title">In cuffia</string>
     <string name="guide_base_only">Solo base</string>
     <string name="guide_original">Voce originale</string>

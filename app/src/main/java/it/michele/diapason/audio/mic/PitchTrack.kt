@@ -4,12 +4,14 @@ import android.util.Log
 import it.michele.diapason.audio.decodeAudio
 import it.michele.diapason.audio.pitch.PitchDetector
 import it.michele.diapason.audio.pitch.PitchResult
+import it.michele.diapason.library.TrimRange
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
+import kotlin.math.roundToInt
 
 /**
  * Detects the pitch of a stream of audio blocks, one result every [hop] samples over a sliding
@@ -69,6 +71,16 @@ class StreamingPitchAnalyzer(
 class PitchTrack(val hopSeconds: Double, val hz: FloatArray) {
 
     val durationSeconds: Double get() = hz.size * hopSeconds
+
+    /** The notes of the [kept] parts only, one after the other: the track of the cut file. */
+    fun cut(kept: List<TrimRange>): PitchTrack {
+        fun index(ms: Long) = (ms / 1000.0 / hopSeconds).roundToInt().coerceIn(0, hz.size)
+        val parts = kept.map { index(it.startMs) until index(it.endMs) }
+        val out = FloatArray(parts.sumOf { it.count() })
+        var k = 0
+        for (range in parts) for (i in range) out[k++] = hz[i]
+        return PitchTrack(hopSeconds, out)
+    }
 
     fun save(file: File) {
         DataOutputStream(file.outputStream().buffered()).use { out ->

@@ -17,6 +17,8 @@ import it.michele.diapason.data.SettingsRepository
 import it.michele.diapason.library.LibraryRepository
 import it.michele.diapason.library.Song
 import it.michele.diapason.library.Take
+import it.michele.diapason.library.removedParts
+import it.michele.diapason.audio.player.CutSkipper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -94,6 +96,9 @@ class TakeController private constructor(context: Context) {
                 }
             })
         }
+
+    /** A take heard alone skips the parts cut from it. */
+    private val takeCuts = CutSkipper(takePlayer, onEnd = { stopPlayback() })
 
     private var startJob: Job? = null
 
@@ -267,19 +272,8 @@ class TakeController private constructor(context: Context) {
         engine.pause()
         takePlayer.setMediaItem(MediaItem.fromUri(Uri.fromFile(library.takeFile(take))))
         takePlayer.prepare()
-        takePlayer.seekTo(take.trimStartMs)
-        _state.value = TakeState(playingTakeId = take.id)
-        takePlayer.play()
-    }
-
-    /** Plays [take] alone from [fromMs] (to check where to cut it). */
-    fun playFrom(take: Take, fromMs: Long) {
-        if (_state.value.isRecording) return
-        stopPlayback()
-        engine.pause()
-        takePlayer.setMediaItem(MediaItem.fromUri(Uri.fromFile(library.takeFile(take))))
-        takePlayer.prepare()
-        takePlayer.seekTo(fromMs.coerceAtLeast(0))
+        takeCuts.set(take.removedParts())
+        takePlayer.seekTo(takeCuts.startFrom(0))
         _state.value = TakeState(playingTakeId = take.id)
         takePlayer.play()
     }

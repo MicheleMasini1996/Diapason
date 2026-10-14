@@ -57,6 +57,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -106,6 +107,10 @@ import it.michele.diapason.ui.components.hasMicPermission
 import it.michele.diapason.ui.components.medianAround
 import it.michele.diapason.ui.components.rememberAppSettings
 import it.michele.diapason.ui.components.shareAudioFile
+import it.michele.diapason.ui.components.CutEditor
+import it.michele.diapason.ui.components.CutTarget
+import it.michele.diapason.ui.components.SplitInfo
+import it.michele.diapason.library.removedParts
 import it.michele.diapason.ui.theme.Palette
 import kotlin.math.roundToInt
 import kotlinx.coroutines.FlowPreview
@@ -139,6 +144,7 @@ fun SongScreen(vm: LibraryViewModel, song: Song, onBack: () -> Unit) {
     val documents = remember(library, song) { library.documentsFor(song) }
     var dialog by remember { mutableStateOf<SongDialog?>(null) }
     var tab by rememberSaveable { mutableStateOf(0) }
+    val cutting by vm.cutting.collectAsStateWithLifecycle()
 
     LaunchedEffect(song.id) { vm.engine.open(song) }
     // Key, cuts to suggest and scores: worked out in the background when something is missing.
@@ -151,7 +157,8 @@ fun SongScreen(vm: LibraryViewModel, song: Song, onBack: () -> Unit) {
             delay(33)
         }
     }
-    val peaks by produceState<FloatArray?>(null, song.id) { value = vm.waveform(song) }
+    // Keyed by the file: a cut for good makes a new one.
+    val peaks by produceState<FloatArray?>(null, song.id, song.fileName) { value = vm.waveform(song) }
     val duration = player.durationMs.takeIf { it > 0 } ?: song.durationMs
 
     // Android stops the microphone for apps in the background: end the take cleanly instead.
@@ -179,7 +186,7 @@ fun SongScreen(vm: LibraryViewModel, song: Song, onBack: () -> Unit) {
 
             // Other versions of this song (same title): one tap to switch.
             val versions = remember(library, song) { vm.versionsOf(library, song) }
-            if (versions.size > 1) VersionChips(versions, song, onPick = vm::openSong)
+            if (versions.size > 1) VersionChips(versions.map { it to versionLabel(library, it) }, song, onPick = vm::openSong)
             // Talk before or after a rehearsal recording: offer to cut it.
             song.trimSuggestion?.takeIf { !song.trimReviewed }?.let { range ->
                 TrimSuggestion(
@@ -199,6 +206,7 @@ fun SongScreen(vm: LibraryViewModel, song: Song, onBack: () -> Unit) {
                 loopB = player.loopB,
                 loopActive = player.loop != null,
                 onSeek = vm.engine::seekTo,
+                removed = song.removedParts(duration),
             )
             TimeRow(position, duration)
             Spacer(Modifier.height(8.dp))
@@ -269,30 +277,56 @@ fun SongScreen(vm: LibraryViewModel, song: Song, onBack: () -> Unit) {
             onSave = { t, a, d -> vm.editSongInfo(song, t.ifBlank { song.title }, a, d); dialog = null },
         )
         SongDialog.Share -> ShareSongDialog(vm, song, onDismiss = { dialog = null })
-        SongDialog.Trim -> TrimDialog(
-            title = stringResource(R.string.trim_title_song),
-            peaks = peaks,
-            durationMs = duration,
-            startMs = song.trimStartMs,
-            endMs = song.trimEndMs,
-            suggestion = song.trimSuggestion,
-            onListen = { vm.engine.seekTo(it); vm.engine.player.play() },
-            onDismiss = { dialog = null },
-            onSave = { start, end -> vm.setSongTrim(song, start, end); dialog = null },
-        )
+        SongDialog.Trim -> {
+            // The cut page plays the file on its own: the song stops meanwhile.
+            LaunchedEffect(Unit) {
+                vm.engine.pause()
+                vm.takes.stopPlayback()
+            }
+            CutEditor(
+                target = CutTarget(
+                    name = song.title,
+                    file = vm.repository.songFile(song),
+                    waveformCache = vm.cutWaveformCache(song),
+                    durationMs = duration,
+                    removed = song.removedParts(duration),
+                    suggestion = song.trimSuggestion,
+                    split = SplitInfo(
+                        songs = true,
+                        defaultTitle = song.title,
+                        deleteNote = song.takes.size.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.cut_delete_takes, it, it) },
+                    ),
+                    forGoodNote = if (song.takes.any { it.withBase }) stringResource(R.string.cut_note_takes) else null,
+                ),
+                busy = cutting,
+                onDismiss = { dialog = null },
+                onSave = { removed, total -> vm.setSongCut(song, removed, total); dialog = null },
+                onCutForGood = { removed, total -> vm.cutSongForGood(song, removed, total) { dialog = null } },
+                onSplit = { removed, splits, titles, deleteOriginal, total ->
+                    vm.splitSong(song, removed, splits, titles, deleteOriginal, total) { dialog = null }
+                },
+            )
+        }
         is SongDialog.TrimTake -> {
             val take = song.takes.firstOrNull { it.id == d.take.id } ?: d.take
-            val takePeaks by produceState<FloatArray?>(null, take.id) { value = vm.takeWaveform(take) }
-            TrimDialog(
-                title = stringResource(R.string.trim_title_take),
-                peaks = takePeaks,
-                durationMs = take.durationMs,
-                startMs = take.trimStartMs,
-                endMs = take.trimEndMs,
-                suggestion = take.trimSuggestion,
-                onListen = { vm.takes.playFrom(take, it) },
-                onDismiss = { vm.takes.stopPlayback(); dialog = null },
-                onSave = { start, end -> vm.takes.stopPlayback(); vm.setTakeTrim(song, take, start, end); dialog = null },
+            LaunchedEffect(Unit) {
+                vm.engine.pause()
+                vm.takes.stopPlayback()
+            }
+            CutEditor(
+                target = CutTarget(
+                    name = "${take.label} · ${song.title}",
+                    file = vm.repository.takeFile(take),
+                    waveformCache = vm.cutWaveformCache(take),
+                    durationMs = take.durationMs,
+                    removed = take.removedParts(),
+                    suggestion = take.trimSuggestion,
+                    forGoodNote = if (take.withBase) stringResource(R.string.cut_note_take_over_base) else null,
+                ),
+                busy = cutting,
+                onDismiss = { dialog = null },
+                onSave = { removed, total -> vm.setTakeCut(song, take, removed, total); dialog = null },
+                onCutForGood = { removed, total -> vm.cutTakeForGood(song, take, removed, total) { dialog = null } },
             )
         }
         SongDialog.Delete -> ConfirmDialog(
@@ -450,9 +484,9 @@ private fun SeparationCard(vm: LibraryViewModel, song: Song, player: PlayerUiSta
     }
 }
 
-/** The dates of the versions of a song; the open one is highlighted. */
+/** The versions of a song, by date ("13 Oct 2026 - bridge"); the open one is highlighted. */
 @Composable
-private fun VersionChips(versions: List<Song>, current: Song, onPick: (Song) -> Unit) {
+private fun VersionChips(versions: List<Pair<Song, String>>, current: Song, onPick: (Song) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
         Text(
             stringResource(R.string.song_versions),
@@ -461,11 +495,11 @@ private fun VersionChips(versions: List<Song>, current: Song, onPick: (Song) -> 
         )
         Spacer(Modifier.width(8.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(versions, key = { it.id }) { v ->
+            items(versions, key = { it.first.id }) { (v, label) ->
                 FilterChip(
                     selected = v.id == current.id,
                     onClick = { if (v.id != current.id) onPick(v) },
-                    label = { Text(formatDay(v.date.takeIf { it > 0 } ?: v.addedAt)) },
+                    label = { Text(label) },
                 )
             }
         }
@@ -589,7 +623,7 @@ private fun SongTopBar(song: Song, onBack: () -> Unit, onEdit: () -> Unit, onTri
             IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.song_options)) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.song_menu_edit)) }, onClick = { menu = false; onEdit() })
-                DropdownMenuItem(text = { Text(stringResource(R.string.trim_menu)) }, onClick = { menu = false; onTrim() })
+                DropdownMenuItem(text = { Text(stringResource(R.string.cut_menu)) }, onClick = { menu = false; onTrim() })
                 DropdownMenuItem(text = { Text(stringResource(R.string.share_menu)) }, onClick = { menu = false; onShare() })
                 DropdownMenuItem(text = { Text(stringResource(R.string.song_menu_delete)) }, onClick = { menu = false; onDelete() })
             }
@@ -795,7 +829,7 @@ private fun TakesTab(
                 onSync = { delta -> vm.adjustTakeSync(song, take.id, delta) },
                 onRename = { onRename(take) },
                 onTrim = { onTrim(take) },
-                onShare = { scope.launch { context.shareAudioFile(vm.repository.takeFile(take), "${song.title} - ${take.label}") } },
+                onShare = { scope.launch { context.shareAudioFile(vm.repository.takeFile(take), "${song.title} - ${take.label}", take.removedParts(), take.durationMs) } },
                 onDelete = { onDelete(take) },
             )
         }
@@ -915,7 +949,7 @@ private fun TakeRow(
                         )
                         DropdownMenuItem(
                             leadingIcon = { Icon(Icons.Outlined.ContentCut, null) },
-                            text = { Text(stringResource(R.string.trim_menu)) },
+                            text = { Text(stringResource(R.string.cut_menu)) },
                             onClick = { menu = false; onTrim() },
                         )
                         DropdownMenuItem(

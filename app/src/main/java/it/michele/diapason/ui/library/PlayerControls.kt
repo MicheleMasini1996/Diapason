@@ -55,6 +55,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.michele.diapason.R
+import it.michele.diapason.library.Cuts
+import it.michele.diapason.library.TrimRange
 import it.michele.diapason.audio.player.PlayerEngine
 import it.michele.diapason.audio.player.PlayerUiState
 import it.michele.diapason.ui.components.formatTime
@@ -77,6 +79,8 @@ fun WaveformBar(
     loopActive: Boolean,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    /** Parts skipped while playing (soft cuts): drawn faded. */
+    removed: List<TrimRange> = emptyList(),
 ) {
     var dragMs by remember { mutableStateOf<Long?>(null) }
     val shownPosition = dragMs ?: positionMs
@@ -134,8 +138,9 @@ fun WaveformBar(
                 0.08f
             }
             val barH = max(2.dp.toPx(), amplitude * (h - 8.dp.toPx()))
+            val skipped = removed.isNotEmpty() && Cuts.isRemoved(((i + 0.5f) / bars * durationMs).toLong(), removed)
             drawRoundRect(
-                color = if (x < playX) played else unplayed,
+                color = (if (x < playX) played else unplayed).let { if (skipped) it.copy(alpha = 0.2f) else it },
                 topLeft = Offset(x, mid - barH / 2),
                 size = Size(barWidth, barH),
                 cornerRadius = CornerRadius(barWidth / 2, barWidth / 2),

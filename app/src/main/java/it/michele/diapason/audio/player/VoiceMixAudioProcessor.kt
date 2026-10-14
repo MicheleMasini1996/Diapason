@@ -91,8 +91,9 @@ class VoiceMixAudioProcessor(private val clock: StreamClock) : BaseAudioProcesso
 /**
  * A take ready to be mixed: mono 16-bit [samples] at the take's own rate ([takeRate]), in song
  * time (original speed and key), beginning at song frame [startFrame] of a song at [songRate].
- * Only samples [from] until [to] are heard (the take's trim). The rate difference (a phone
- * records at 48 kHz, a song is often 44.1 kHz) is bridged while mixing, by interpolation.
+ * Only samples [from] until [to] are heard (the take's trim), except the [gaps] (pieces cut in
+ * the middle: start, end, start, end… in samples). The rate difference (a phone records at
+ * 48 kHz, a song is often 44.1 kHz) is bridged while mixing, by interpolation.
  */
 class TakeVoice(
     val takeId: String,
@@ -102,12 +103,18 @@ class TakeVoice(
     val startFrame: Long,
     val from: Int = 0,
     val to: Int = samples.size,
+    val gaps: IntArray = IntArray(0),
 ) {
     private val step = takeRate.toDouble() / songRate
 
     fun sampleAt(songFrame: Long): Float {
         val pos = (songFrame - startFrame) * step
         if (pos < from || pos >= to - 1) return 0f
+        var g = 0
+        while (g < gaps.size) {
+            if (pos >= gaps[g] && pos < gaps[g + 1]) return 0f
+            g += 2
+        }
         val i = pos.toInt()
         val frac = (pos - i).toFloat()
         return samples[i] + (samples[i + 1] - samples[i]) * frac

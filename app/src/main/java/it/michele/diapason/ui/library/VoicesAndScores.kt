@@ -1,38 +1,27 @@
 package it.michele.diapason.ui.library
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -170,78 +159,6 @@ internal fun TrimSuggestion(text: String, onAccept: () -> Unit, onReview: () -> 
 internal fun trimSuggestionText(range: TrimRange, durationMs: Long, singing: Boolean): String {
     val end = if (range.endMs > 0) range.endMs else durationMs
     return stringResource(if (singing) R.string.trim_suggest_take else R.string.trim_suggest_song, formatTime(range.startMs), formatTime(end))
-}
-
-/**
- * Choose the part to keep: two handles over the waveform. [onListen] plays from a position,
- * to hear where the singing (or the music) really starts.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun TrimDialog(
-    title: String,
-    peaks: FloatArray?,
-    durationMs: Long,
-    startMs: Long,
-    endMs: Long,
-    suggestion: TrimRange?,
-    onListen: (Long) -> Unit,
-    onDismiss: () -> Unit,
-    onSave: (startMs: Long, endMs: Long) -> Unit,
-) {
-    val total = durationMs.coerceAtLeast(1).toFloat()
-    var range by remember { mutableStateOf(startMs.toFloat()..(if (endMs > 0) endMs.toFloat() else total)) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Canvas(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(64.dp),
-                ) {
-                    val bars = peaks ?: return@Canvas
-                    if (bars.isEmpty()) return@Canvas
-                    val step = size.width / bars.size
-                    for (i in bars.indices) {
-                        val t = (i + 0.5f) / bars.size * total
-                        val kept = t >= range.start && t <= range.endInclusive
-                        val h = (bars[i] * size.height).coerceAtLeast(2f)
-                        drawRect(
-                            if (kept) Palette.Primary else Palette.Outline,
-                            topLeft = Offset(i * step, (size.height - h) / 2),
-                            size = Size((step * 0.7f).coerceAtLeast(1f), h),
-                        )
-                    }
-                }
-                RangeSlider(value = range, onValueChange = { range = it }, valueRange = 0f..total)
-                Row {
-                    Text(stringResource(R.string.trim_start, formatTime(range.start.toLong())), modifier = Modifier.weight(1f))
-                    Text(stringResource(R.string.trim_end, formatTime(range.endInclusive.toLong())))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AssistChip(onClick = { onListen(range.start.toLong()) }, label = { Text(stringResource(R.string.trim_listen)) })
-                    if (suggestion != null) {
-                        AssistChip(
-                            onClick = { range = suggestion.startMs.toFloat()..(if (suggestion.endMs > 0) suggestion.endMs.toFloat() else total) },
-                            label = { Text(stringResource(R.string.trim_suggested)) },
-                        )
-                    }
-                    AssistChip(onClick = { range = 0f..total }, label = { Text(stringResource(R.string.trim_all)) })
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                val start = range.start.toLong()
-                // Within half a second of the end means "to the end".
-                val end = range.endInclusive.toLong().takeIf { it < durationMs - 500 } ?: 0L
-                onSave(start, end)
-            }) { Text(stringResource(R.string.common_save)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
-    )
 }
 
 /**

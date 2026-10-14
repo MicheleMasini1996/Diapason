@@ -66,6 +66,18 @@ class FlacEncoder(
         }
     }
 
+    /**
+     * Adds [frames] samples given as whole numbers, one array per channel from index [offset]
+     * (e.g. read by [FlacReader]): kept exactly, so a cut FLAC file loses nothing.
+     */
+    fun writeInts(channelSamples: Array<IntArray>, offset: Int, frames: Int, shift: Int = 0) {
+        for (i in offset until offset + frames) {
+            for (c in 0 until channels) pending[c][pendingCount] = channelSamples[c][i] shl shift
+            pendingCount++
+            if (pendingCount == BLOCK_SIZE) flushBlock()
+        }
+    }
+
     /** Writes the last partial block, completes the header and closes the file. */
     override fun close() {
         if (pendingCount > 0) flushBlock()

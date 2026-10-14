@@ -25,8 +25,20 @@ import it.michele.diapason.library.SongDocument
 import it.michele.diapason.data.SettingsRepository
 import it.michele.diapason.library.SongRequests
 import it.michele.diapason.library.Take
+import it.michele.diapason.library.TrimRange
+import it.michele.diapason.library.Cuts
+import it.michele.diapason.library.LibraryCutter
+import it.michele.diapason.ui.components.OutgoingAudio
+import it.michele.diapason.ui.components.formatDay
+import it.michele.diapason.ui.components.formatTime
+import it.michele.diapason.ui.components.prepareAudio
+import it.michele.diapason.library.removedParts
+import it.michele.diapason.audio.player.CutSkipper
 import it.michele.diapason.library.cleanTitle
 import it.michele.diapason.library.titleKey
+import it.michele.diapason.library.groupKey
+import it.michele.diapason.library.mainTitle
+import it.michele.diapason.library.versionPart
 import it.michele.diapason.ui.components.TitleSuggestion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -65,7 +77,16 @@ data class VoiceEntry(
     /** Set for a take: the song it was recorded on, and the take itself. */
     val song: Song? = null,
     val take: Take? = null,
-)
+    /** The song it belongs to (see [groupKey]): "Song - bridge" goes with "Song". */
+    val group: String = "",
+    /** The song's name without the part ("Song" for "Song - bridge"). */
+    val mainTitle: String = title,
+    /** What the title adds to the song's name ("bridge", "full band"…), shown after the date. */
+    val part: String? = null,
+) {
+    /** The parts skipped while playing (soft cuts). */
+    val removed: List<TrimRange> get() = (recording ?: take)?.removedParts(durationMs).orEmpty()
+}
 
 /** All the entries of one song (same [titleKey]), newest first. */
 data class VoiceGroup(val title: String, val artist: String, val entries: List<VoiceEntry>)
@@ -94,6 +115,9 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private fun entriesOf(lib: Library): List<VoiceEntry> {
+        // "Song - bridge" joins "Song" when a song or a recording is called "Song".
+        val keys = (lib.songs.map { it.title } + lib.recordings.map { it.title }).mapTo(HashSet(), ::titleKey)
+        fun grouped(e: VoiceEntry) = e.copy(group = groupKey(e.title, keys), mainTitle = mainTitle(e.title, keys), part = versionPart(e.title, keys))
         val free = lib.recordings.map { r ->
             VoiceEntry(
                 id = r.id,
@@ -122,13 +146,14 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
         }
-        return (free + takes).sortedByDescending { it.date }
+        return (free + takes).map(::grouped).sortedByDescending { it.date }
     }
 
     private fun groupsOf(list: List<VoiceEntry>): List<VoiceGroup> =
-        list.groupBy { titleKey(it.title) }.map { (key, entries) ->
+        list.groupBy { it.group }.map { (key, entries) ->
             // A title the user typed reads better than a file name like "23062026-Song-v4".
-            val title = if (key.isEmpty()) "" else entries.firstOrNull { it.recording != null }?.title ?: cleanTitle(entries.first().title)
+            val typed = entries.firstOrNull { it.recording != null && titleKey(it.title) == key }?.title
+            val title = if (key.isEmpty()) "" else typed ?: cleanTitle(entries.first().mainTitle)
             VoiceGroup(title, entries.firstNotNullOfOrNull { e -> e.artist.ifBlank { null } }.orEmpty(), entries)
         }
 
@@ -143,6 +168,8 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
     // --- playback ---
 
     private val player = ExoPlayer.Builder(app).build()
+    /** The parts cut from the open recording are skipped. */
+    private val cuts: CutSkipper = CutSkipper(player, onEnd = { player.pause(); player.seekTo(startOfSound()) })
     private val _playingId = MutableStateFlow<String?>(null)
     val playingId: StateFlow<String?> = _playingId.asStateFlow()
     private val _isPlaying = MutableStateFlow(false)
@@ -164,7 +191,7 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) {
-                    player.seekTo(0)
+                    player.seekTo(startOfSound())
                     player.pause()
                 }
             }
@@ -175,6 +202,7 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun showLive() {
         stopPlayback()
+        clearSelection()
         _page.value = VoicePage.Live
     }
 
@@ -262,10 +290,21 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- playback ---
 
+    private var loadedFile: File? = null
+
+    /** The open entry changed (a new cut): play the new file, or skip the new parts. */
+    fun sync(entry: VoiceEntry) {
+        if (_playingId.value != entry.id) return
+        if (loadedFile != entry.file) load(entry) else cuts.set(entry.removed)
+    }
+
     private fun load(entry: VoiceEntry) {
         _playingId.value = entry.id
+        loadedFile = entry.file
         player.setMediaItem(MediaItem.fromUri(Uri.fromFile(entry.file)))
         player.prepare()
+        cuts.set(entry.removed)
+        player.seekTo(startOfSound())
         _track.value = null
         viewModelScope.launch {
             val audio = entry.file
@@ -280,13 +319,122 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun togglePlay() = if (player.isPlaying) player.pause() else player.play()
 
-    fun seek(ms: Long) = player.seekTo(ms.coerceAtLeast(0))
+    fun pause() = player.pause()
+
+    fun recordingFile(recording: Recording): File = repository.recordingFile(recording)
+
+    /** Where the kept sound starts (after a cut start). */
+    private fun startOfSound(): Long = cuts.startFrom(0)
+
+    /** Moves to [ms]; inside a part cut away, to where the sound goes on. */
+    fun seek(ms: Long) = player.seekTo(cuts.startFrom(ms.coerceAtLeast(0)))
 
     fun seekBy(deltaMs: Long) = seek(player.currentPosition + deltaMs)
 
     private fun stopPlayback() {
         player.stop()
         _playingId.value = null
+        loadedFile = null
+    }
+
+    // --- choosing several, to send them ---
+
+    private val _selection = MutableStateFlow<Set<String>>(emptySet())
+    val selection: StateFlow<Set<String>> = _selection.asStateFlow()
+
+    fun toggleSelection(entry: VoiceEntry) {
+        _selection.value = if (entry.id in _selection.value) _selection.value - entry.id else _selection.value + entry.id
+    }
+
+    /** Selects every entry, or none when they all are selected. */
+    fun selectAll() {
+        val all = entries.value.map { it.id }.toSet()
+        _selection.value = if (_selection.value.containsAll(all)) emptySet() else all
+    }
+
+    fun clearSelection() {
+        _selection.value = emptySet()
+    }
+
+    private val _preparing = MutableStateFlow(false)
+    /** Files are being made ready to send. */
+    val preparing: StateFlow<Boolean> = _preparing.asStateFlow()
+
+    /**
+     * The audio files of [chosen], as they sound in the app (parts cut softly are left out), named
+     * "Song - Take 1" or "Song - 23 Jun 2026", handed to [onReady] for the share sheet.
+     */
+    fun prepareToSend(chosen: List<VoiceEntry>, onReady: (List<File>) -> Unit) {
+        if (chosen.isEmpty()) return
+        val untitled = getApplication<Application>().getString(R.string.recordings_untitled)
+        viewModelScope.launch {
+            _preparing.value = true
+            try {
+                onReady(prepareAudio(getApplication(), chosen.map { OutgoingAudio(it.file, sendName(it, untitled), it.removed, it.durationMs) }))
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _message.value = getApplication<Application>().getString(R.string.share_failed)
+            } finally {
+                _preparing.value = false
+            }
+        }
+    }
+
+    // --- cutting recordings (soft, for good, into pieces) ---
+
+    private val cutter = LibraryCutter(repository)
+
+    private val _cutting = MutableStateFlow(false)
+    val cutting: StateFlow<Boolean> = _cutting.asStateFlow()
+
+    fun cutWaveformCache(recording: Recording) = File(repository.waveformDir, "rec-${recording.id}.detail.bin")
+
+    /** Saves a soft cut: [removed] is skipped while playing. */
+    fun setCut(recording: Recording, removed: List<TrimRange>, durationMs: Long) {
+        val soft = Cuts.asSoftCut(removed, durationMs)
+        viewModelScope.launch {
+            repository.updateRecording(recording.id) { it.copy(trimStartMs = soft.trimStartMs, trimEndMs = soft.trimEndMs, cuts = soft.middle) }
+            if (_playingId.value == recording.id) cuts.set(Cuts.normalize(removed, durationMs))
+        }
+    }
+
+    /** Takes [removed] out of the recording's file for good. */
+    fun cutForGood(recording: Recording, removed: List<TrimRange>, durationMs: Long, onDone: () -> Unit) {
+        viewModelScope.launch {
+            _cutting.value = true
+            if (_playingId.value == recording.id) player.pause()
+            try {
+                cutter.cutRecording(recording.id, removed, durationMs)
+                _message.value = getApplication<Application>().getString(R.string.cut_done, formatTime(Cuts.length(Cuts.normalize(removed, durationMs))))
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                android.util.Log.w("Cut", "Cutting recording ${recording.id} failed", e)
+                _message.value = getApplication<Application>().getString(R.string.cut_failed)
+            } finally {
+                _cutting.value = false
+                onDone()
+            }
+        }
+    }
+
+    /** New recordings from the pieces between [splits] (see [LibraryCutter.splitRecording]). */
+    fun split(recording: Recording, removed: List<TrimRange>, splits: List<Long>, titles: List<String>, deleteOriginal: Boolean, durationMs: Long, onDone: () -> Unit) {
+        viewModelScope.launch {
+            _cutting.value = true
+            if (_playingId.value == recording.id) player.pause()
+            try {
+                val made = cutter.splitRecording(recording.id, removed, splits, titles, durationMs, deleteOriginal)
+                _message.value = getApplication<Application>().resources.getQuantityString(R.plurals.cut_done_split_recordings, made.size, made.size)
+                if (deleteOriginal) showList()
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                android.util.Log.w("Cut", "Splitting recording ${recording.id} failed", e)
+                _message.value = getApplication<Application>().getString(R.string.cut_failed)
+            } finally {
+                _cutting.value = false
+                onDone()
+            }
+        }
     }
 
     fun delete(entry: VoiceEntry) {
@@ -343,4 +491,10 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         player.release()
     }
+}
+
+/** The name a sent file gets: "Song - Take 1" for a take, "Song - 23 Jun 2026" for a recording. */
+fun sendName(entry: VoiceEntry, untitled: String): String {
+    val title = entry.title.ifBlank { untitled }
+    return entry.take?.let { "$title - ${it.label}" } ?: "$title - ${formatDay(entry.date)}"
 }

@@ -84,10 +84,13 @@ class LibraryRepository private constructor(context: Context, rootDir: File? = n
     fun recordingFile(recording: Recording) = File(recordingsDir, recording.fileName)
     fun documentFile(document: SongDocument) = File(documentsDir, document.fileName)
 
-    /** Applies [transform] to the library and saves it. All changes go through here. */
+    /**
+     * Applies [transform] to the library and saves it. All changes go through here; versions of
+     * a song that end up in the same folder become one entry (see [withMergedFolders]).
+     */
     suspend fun edit(transform: (Library) -> Library) {
         mutex.withLock {
-            val updated = transform(_library.value)
+            val updated = transform(_library.value).withMergedFolders()
             if (updated == _library.value) return
             _library.value = updated
             withContext(Dispatchers.IO) { writeIndex(updated) }
@@ -138,10 +141,8 @@ class LibraryRepository private constructor(context: Context, rootDir: File? = n
             date = versionDate(listOf(displayName), tags.recordedAt, now),
         )
         edit { lib ->
-            val folders = if (folderId == null) lib.folders else lib.folders.map {
-                if (it.id == folderId) it.copy(songIds = it.songIds + id) else it
-            }
-            lib.copy(songs = lib.songs + song, folders = folders)
+            val withSong = lib.copy(songs = lib.songs + song)
+            if (folderId == null) withSong else withSong.copy(folders = withSong.folders.map { if (it.id == folderId) withSong.addedTo(it, id) else it })
         }
         song
     }
@@ -150,12 +151,20 @@ class LibraryRepository private constructor(context: Context, rootDir: File? = n
         val song = _library.value.song(id) ?: return
         // Another version of the song (same title) keeps the lyrics and chords.
         val heir = _library.value.songsTitled(song.title).firstOrNull { it.id != id }
+        // In folders, the newest other version takes its place: the song stays in the setlist.
+        val replacement = _library.value.replacementFor(song)
         edit { lib ->
             lib.copy(
                 songs = lib.songs.filterNot { it.id == id }.map {
                     if (it.id == heir?.id) it.copy(documents = it.documents + song.documents) else it
                 },
-                folders = lib.folders.map { f -> f.copy(songIds = f.songIds - id) },
+                folders = lib.folders.map { f ->
+                    when {
+                        id !in f.songIds -> f
+                        replacement != null && replacement.id !in f.songIds -> f.copy(songIds = f.songIds.map { if (it == id) replacement.id else it })
+                        else -> f.copy(songIds = f.songIds - id)
+                    }
+                },
             )
         }
         withContext(Dispatchers.IO) {
@@ -293,17 +302,25 @@ class LibraryRepository private constructor(context: Context, rootDir: File? = n
 
     suspend fun deleteFolder(id: String) = edit { lib -> lib.copy(folders = lib.folders.filterNot { it.id == id }) }
 
-    suspend fun setSongInFolder(folderId: String, songId: String, inFolder: Boolean) = editFolder(folderId) { f ->
-        when {
-            inFolder && songId !in f.songIds -> f.copy(songIds = f.songIds + songId)
-            !inFolder -> f.copy(songIds = f.songIds - songId)
-            else -> f
-        }
+    /** Puts a song in a folder (in place of another version of it) or takes it out. */
+    suspend fun setSongInFolder(folderId: String, songId: String, inFolder: Boolean) = edit { lib ->
+        lib.copy(
+            folders = lib.folders.map { f ->
+                when {
+                    f.id != folderId -> f
+                    inFolder -> lib.addedTo(f, songId)
+                    else -> f.copy(songIds = f.songIds - songId)
+                }
+            },
+        )
     }
 
-    /** Adds several songs at the end of a folder (songs already in it keep their place). */
-    suspend fun addSongsToFolder(folderId: String, songIds: Collection<String>) = editFolder(folderId) { f ->
-        f.copy(songIds = f.songIds + songIds.filterNot { it in f.songIds })
+    /**
+     * Adds several songs at the end of a folder. Songs already in it keep their place; a new
+     * version of a song in it takes the place of the old one.
+     */
+    suspend fun addSongsToFolder(folderId: String, songIds: Collection<String>) = edit { lib ->
+        lib.copy(folders = lib.folders.map { f -> if (f.id == folderId) songIds.fold(f) { acc, id -> lib.addedTo(acc, id) } else f })
     }
 
     /** Puts back an earlier list of songs (undo of a removal). */
@@ -321,7 +338,7 @@ class LibraryRepository private constructor(context: Context, rootDir: File? = n
     // --- storage ---
 
     private fun readIndex(): Library = try {
-        if (indexFile.exists()) json.decodeFromString(Library.serializer(), indexFile.readText()).migrated() else Library()
+        if (indexFile.exists()) json.decodeFromString(Library.serializer(), indexFile.readText()).migrated().withMergedFolders() else Library()
     } catch (e: Exception) {
         // Never lose the user's data silently: keep the unreadable file aside.
         Log.e(TAG, "Library index unreadable, keeping a backup", e)
