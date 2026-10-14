@@ -14,8 +14,11 @@ data class SungNote(val start: Double, val end: Double, val midi: Double) {
  * semitone or on silence. The pitch of a note is the middle of its steady part, so the slide
  * into it does not count against the singer.
  */
-fun sungNotes(hz: FloatArray, hopSeconds: Double, minSeconds: Double = 0.09): List<SungNote> {
-    val midi = DoubleArray(hz.size) { i -> if (hz[i].isNaN() || hz[i] <= 0f) Double.NaN else 69.0 + 12.0 * ln(hz[i] / 440.0) / LN2 }
+fun sungNotes(hz: FloatArray, hopSeconds: Double, minSeconds: Double = 0.09): List<SungNote> =
+    heldNotes(DoubleArray(hz.size) { i -> if (hz[i].isNaN() || hz[i] <= 0f) Double.NaN else 69.0 + 12.0 * ln(hz[i] / 440.0) / LN2 }, hopSeconds, minSeconds)
+
+/** The same as [sungNotes] for pitches already in MIDI numbers (NaN = silence), [hopSeconds] apart. */
+fun heldNotes(midi: DoubleArray, hopSeconds: Double, minSeconds: Double = 0.09): List<SungNote> {
     val smooth = medianFilter(midi, 2)
     val notes = ArrayList<SungNote>()
     var start = -1

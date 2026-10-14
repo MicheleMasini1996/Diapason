@@ -72,4 +72,11 @@
         <item quantity="one">%d recording</item>
         <item quantity="other">%d recordings</item>
     </plurals>
+    <!-- Which A the notes of a recording are compared with (%1$s = name of the note A, %2$s = Hz) -->
+    <string name="notes_tuning_base">Base: %1$s = %2$s Hz</string>
+    <string name="notes_tuning_recording">Instruments: %1$s = %2$s Hz</string>
+    <string name="notes_tuning_unsure">Tuning not clear, using %1$s = %2$s Hz</string>
+    <string name="notes_tuning_no_instruments">No instruments heard, using %1$s = %2$s Hz</string>
+    <string name="notes_tuning_settings">%1$s = %2$s Hz</string>
+    <string name="notes_tuning_measuring">Measuring the tuning… (%1$s = %2$s Hz for now)</string>
 </resources>

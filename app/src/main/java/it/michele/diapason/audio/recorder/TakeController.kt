@@ -105,11 +105,14 @@ class TakeController private constructor(context: Context) {
     /** The song started playing a take over the base: its end (or a pause) ends that. */
     private var baseStarted = false
 
+    /** A take over the base is paused only for a moment (its notes are browsed): it goes on. */
+    private var holding = false
+
     init {
         scope.launch { SettingsRepository.get(appContext).settings.collect { recordingFormat = it.recordingFormat } }
         scope.launch {
             engine.state.collect { player ->
-                if (!_state.value.playingWithBase) return@collect
+                if (!_state.value.playingWithBase || holding) return@collect
                 if (player.isPlaying) {
                     baseStarted = true
                 } else if (baseStarted) {
@@ -120,6 +123,29 @@ class TakeController private constructor(context: Context) {
     }
 
     val takePositionMs: Long get() = takePlayer.currentPosition
+
+    /** The take heard alone is playing (not paused). */
+    val takePlaying: Boolean get() = takePlayer.isPlaying
+
+    fun pauseTake() = takePlayer.pause()
+
+    fun resumeTake() = takePlayer.play()
+
+    /** Moves the take heard alone to [ms] (its own time), past any piece cut away. */
+    fun seekTake(ms: Long) = takePlayer.seekTo(takeCuts.startFrom(ms.coerceAtLeast(0)))
+
+    /** Pauses the take heard over the song without ending it (while its notes are browsed). */
+    fun pauseOverBase() {
+        holding = true
+        engine.pause()
+    }
+
+    /** Goes on after [pauseOverBase]. */
+    fun resumeOverBase() {
+        holding = false
+        baseStarted = false
+        engine.play()
+    }
 
     /** Current microphone level, 0..1, for the meter. */
     fun level(): Float = max(recorder.meter.peakLeft, recorder.meter.peakRight)
@@ -260,6 +286,7 @@ class TakeController private constructor(context: Context) {
     fun play(song: Song, take: Take, withBase: Boolean) {
         if (_state.value.isRecording) return
         stopPlayback()
+        holding = false
         if (withBase && take.withBase) {
             engine.selectVoice(song, take)
             // Where the kept part of the take begins, in the song.
@@ -280,6 +307,7 @@ class TakeController private constructor(context: Context) {
 
     fun stopPlayback() {
         startJob?.cancel()
+        holding = false
         val wasWithBase = _state.value.playingWithBase
         if (_state.value.playingTakeId != null) {
             takePlayer.stop()

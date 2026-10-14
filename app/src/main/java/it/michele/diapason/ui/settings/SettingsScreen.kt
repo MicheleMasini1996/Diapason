@@ -126,8 +126,9 @@ fun SettingsScreen(onBack: () -> Unit) {
                     label = stringResource(R.string.settings_voice_tolerance),
                     valueText = stringResource(R.string.settings_cents_value, settings.voiceToleranceCents),
                     value = settings.voiceToleranceCents.toFloat(),
-                    range = 5f..35f,
-                    steps = 5,
+                    // Finer than 10 cents would judge the band's own unevenness, not the singing.
+                    range = 10f..35f,
+                    steps = 4,
                 ) { v -> update { it.copy(voiceToleranceCents = v.roundToInt()) } }
                 SliderSetting(
                     label = stringResource(R.string.settings_sensitivity),

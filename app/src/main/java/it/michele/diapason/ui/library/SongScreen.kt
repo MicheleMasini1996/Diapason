@@ -59,7 +59,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -67,7 +66,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -81,7 +79,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.michele.diapason.R
-import it.michele.diapason.audio.analysis.KeyTrack
+import it.michele.diapason.audio.analysis.TuningReference
 import it.michele.diapason.audio.mic.PitchTrack
 import it.michele.diapason.audio.player.LoopRange
 import it.michele.diapason.audio.player.PlayerUiState
@@ -95,16 +93,16 @@ import it.michele.diapason.library.Take
 import it.michele.diapason.ui.components.ConfirmDialog
 import it.michele.diapason.ui.components.DetailsDialog
 import it.michele.diapason.ui.components.KeepScreenOn
-import it.michele.diapason.ui.components.NoteLanesGraph
 import it.michele.diapason.ui.components.PitchCurve
+import it.michele.diapason.ui.components.RecordedNotesGraph
 import it.michele.diapason.ui.components.TakeCurve
 import it.michele.diapason.ui.components.TextInputDialog
 import it.michele.diapason.ui.components.TrackCurve
+import it.michele.diapason.ui.components.TuningLine
 import it.michele.diapason.ui.components.formatDay
 import it.michele.diapason.ui.components.formatTime
 import it.michele.diapason.ui.components.formatTimePrecise
 import it.michele.diapason.ui.components.hasMicPermission
-import it.michele.diapason.ui.components.medianAround
 import it.michele.diapason.ui.components.rememberAppSettings
 import it.michele.diapason.ui.components.shareAudioFile
 import it.michele.diapason.ui.components.CutEditor
@@ -531,9 +529,9 @@ private fun VoiceNotes(vm: LibraryViewModel, song: Song, player: PlayerUiState) 
         value = VoiceNotesState.Reading
         value = VoiceNotesState.Ready(if (take != null) vm.takeTrack(take) else vm.voiceNotes(song))
     }
-    // The key of the base, once worked out: notes outside it turn red, its notes are tinted.
-    val working by vm.coach.working.collectAsStateWithLifecycle()
-    val key by produceState<KeyTrack?>(null, song.id, song.stemsFileName, working) { value = vm.coach.knownKey(song) }
+    // The key of the base, once worked out: its A is the reference, notes outside it turn red,
+    // its notes are tinted.
+    val (key, measuring) = rememberSongKey(vm, song)
     when (val n = notes) {
         VoiceNotesState.Reading -> Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -555,26 +553,22 @@ private fun VoiceNotes(vm: LibraryViewModel, song: Song, player: PlayerUiState) 
                 )
                 return
             }
-            val shift = player.semitones + player.cents / 100.0
-            val curve: PitchCurve = remember(track, take, settings.a4, shift) {
-                if (take != null) TakeCurve(track, take, settings.a4, shift) else TrackCurve(track, settings.a4, shift)
-            }
-            val frameState = remember { mutableLongStateOf(0L) }
-            LaunchedEffect(Unit) {
-                while (true) withFrameNanos { frameState.longValue = it }
+            val shift = wholeSemitones(player.semitones, player.cents)
+            val reference = TuningReference.ofBase(key, settings.a4)
+            val curve: PitchCurve = remember(track, take, reference.a4, shift) {
+                if (take != null) TakeCurve(track, take, reference.a4, shift.toDouble()) else TrackCurve(track, reference.a4, shift.toDouble())
             }
             // Song time: at any speed the playhead stays on the note being sung.
-            val position = { frameState.longValue; vm.engine.positionMs / 1000.0 }
+            val transport = remember(song.id, take?.id) { songTransport(vm, song) }
             val k = key
-            NoteLanesGraph(
+            TuningLine(reference, settings.noteFormat, measuring = measuring)
+            RecordedNotesGraph(
                 curve = curve,
-                window = { val p = position(); (p - 3.0)..(p + 5.0) },
-                centerHint = { curve.medianAround(position()) },
-                playhead = position,
+                transport = transport,
                 format = settings.noteFormat,
                 tolerance = settings.voiceToleranceCents,
                 colorOf = k?.let { keyColors(it, shift, settings.voiceToleranceCents) },
-                scale = k?.let { { keyScale(it, position(), shift) } },
+                scale = k?.let { { seconds -> keyScale(it, seconds, shift) } },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(240.dp)
@@ -996,7 +990,7 @@ private fun TakeRow(
                     onDismiss = { vm.dismissTakeTrim(song, take) },
                 )
             }
-            if (playing) TakeNotes(vm, take, playingWithBase)
+            if (playing) TakeNotes(vm, song, take, playingWithBase)
             if (playingWithBase) {
                 // The delay is measured, but some phones under-report Bluetooth's: let the user line
                 // the voice up by ear (the next takes with the same headphones learn it).
@@ -1016,32 +1010,36 @@ private fun TakeRow(
 
 /** The notes of the take scrolling past a playhead, while it plays (alone, or over the song). */
 @Composable
-private fun TakeNotes(vm: LibraryViewModel, take: Take, overSong: Boolean) {
+private fun TakeNotes(vm: LibraryViewModel, song: Song, take: Take, overSong: Boolean) {
     val settings by rememberAppSettings()
     val track by produceState<PitchTrack?>(null, take.id) { value = vm.takeTrack(take) }
-    val frameState = remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) {
-        while (true) withFrameNanos { frameState.longValue = it }
-    }
+    val (key, measuring) = rememberSongKey(vm, song)
     val t = track ?: return
     val player by vm.engine.state.collectAsStateWithLifecycle()
-    val shift = player.semitones + player.cents / 100.0
-    // Over the song, the take is drawn in song time (it follows speed, loops and transposition).
-    val curve: PitchCurve = remember(t, take, overSong, settings.a4, shift) {
-        if (overSong) TakeCurve(t, take, settings.a4, shift) else TrackCurve(t, settings.a4)
+    val shift = wholeSemitones(player.semitones, player.cents)
+    // Sung over the base: compared with the base's A (alone, as the base sounded while recording).
+    // Sung without it: with the Settings' A.
+    val base = TuningReference.ofBase(key, settings.a4)
+    val reference = when {
+        !take.withBase -> TuningReference(settings.a4, TuningReference.Source.SETTINGS)
+        overSong -> base
+        else -> base.moved(take.cents.toDouble())
     }
-    val position = { frameState.longValue; (if (overSong) vm.engine.positionMs else vm.takes.takePositionMs) / 1000.0 }
-    NoteLanesGraph(
+    // Over the song, the take is drawn in song time (it follows speed, loops and transposition).
+    val curve: PitchCurve = remember(t, take, overSong, reference.a4, shift) {
+        if (overSong) TakeCurve(t, take, reference.a4, shift.toDouble()) else TrackCurve(t, reference.a4)
+    }
+    val transport = remember(take.id, overSong) { if (overSong) songTransport(vm, song, take) else takeTransport(vm, take) }
+    TuningLine(reference, settings.noteFormat, measuring = measuring && take.withBase, modifier = Modifier.padding(top = 8.dp))
+    RecordedNotesGraph(
         curve = curve,
-        window = { val p = position(); (p - 3.0)..(p + 5.0) },
-        centerHint = { curve.medianAround(position()) },
-        playhead = position,
+        transport = transport,
         format = settings.noteFormat,
         tolerance = settings.voiceToleranceCents,
         modifier = Modifier
             .fillMaxWidth()
             .height(200.dp)
-            .padding(top = 8.dp, end = 10.dp),
+            .padding(top = 4.dp, end = 10.dp),
     )
 }
 

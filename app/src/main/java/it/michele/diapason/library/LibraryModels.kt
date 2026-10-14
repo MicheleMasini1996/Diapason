@@ -182,12 +182,14 @@ data class SingingScore(
     val weakSpots: List<TrimRange> = emptyList(),
     /** Seconds of singing that were judged. */
     val sungSeconds: Int = 0,
+    /** The A (Hz) the notes were compared with: when it changes, the score is computed again. */
+    val tuningA4: Double = 0.0,
     /** Method used; 0 in scores saved before it was recorded. Set explicitly: defaults are not saved. */
     val version: Int = 0,
 ) {
     companion object {
         /** Raised when the method changes, so older scores are computed again. */
-        const val VERSION = 2
+        const val VERSION = 3
     }
 }
 

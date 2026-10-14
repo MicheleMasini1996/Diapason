@@ -4,7 +4,9 @@ import android.content.Context
 import android.util.Log
 import it.michele.diapason.audio.decodeAudio
 import it.michele.diapason.audio.mic.PitchTrack
+import it.michele.diapason.data.SettingsRepository
 import it.michele.diapason.library.LibraryRepository
+import it.michele.diapason.library.Recording
 import it.michele.diapason.library.SingingScore
 import it.michele.diapason.library.Song
 import it.michele.diapason.library.Take
@@ -18,6 +20,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -26,16 +29,19 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+import kotlin.math.abs
 import kotlin.math.roundToLong
 
 /**
- * Works out, in the background, what a song needs for practising: the key of its base, where
- * the useful part starts and ends (talk before a rehearsal), and how in tune the original voice
- * and each take are. Results are saved in the library; [refresh] only does what is missing.
+ * Works out, in the background, what a song needs for practising: the key and tuning of its
+ * base, where the useful part starts and ends (talk before a rehearsal), and how in tune the
+ * original voice and each take are. Results are saved in the library; [refresh] only does what
+ * is missing. Also measures the tuning of free recordings ([recordingTuning]).
  */
 class SingingCoach private constructor(context: Context) {
 
     private val library = LibraryRepository.get(context.applicationContext)
+    private val settings = SettingsRepository.get(context.applicationContext)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     /** One analysis at a time: they are heavy for a phone. */
     private val mutex = Mutex()
@@ -65,15 +71,21 @@ class SingingCoach private constructor(context: Context) {
 
     private suspend fun analyse(songId: String) {
         val song = library.library.value.song(songId) ?: return
+        val a4 = settings.settings.first().a4
+        // A score is also redone when the A to compare with changed (e.g. the Settings' one).
+        val known = knownKey(song)?.let { TuningReference.ofBase(it, a4) }
+        fun stale(score: SingingScore?) = score == null || score.version != SingingScore.VERSION ||
+            (known != null && abs(score.tuningA4 - known.a4) > 0.05)
         val songTrim = !song.trimReviewed && song.trimSuggestion == null
-        val original = song.stemsFileName != null && song.voiceScore?.version != SingingScore.VERSION
-        val takes = song.takes.filter { it.withBase && (it.score?.version != SingingScore.VERSION || (!it.trimReviewed && it.trimSuggestion == null)) }
+        val original = song.stemsFileName != null && stale(song.voiceScore)
+        val takes = song.takes.filter { it.withBase && (stale(it.score) || (!it.trimReviewed && it.trimSuggestion == null)) }
         if (!songTrim && !original && takes.isEmpty()) return
         _working.update { it + songId }
         val key = keyTrack(song) ?: return
+        val reference = TuningReference.ofBase(key, a4)
         if (songTrim) suggestSongTrim(song, key)
-        if (original) scoreOriginalVoice(songId, key)
-        for (take in takes) scoreTake(songId, take.id, key)
+        if (original) scoreOriginalVoice(songId, key, reference)
+        for (take in takes) scoreTake(songId, take.id, key, reference)
     }
 
     /** The key of [song] if it was already worked out (this never starts the work). */
@@ -141,18 +153,18 @@ class SingingCoach private constructor(context: Context) {
 
     // --- scores ---
 
-    private suspend fun scoreOriginalVoice(songId: String, key: KeyTrack) {
+    private suspend fun scoreOriginalVoice(songId: String, key: KeyTrack, reference: TuningReference) {
         val song = library.library.value.song(songId) ?: return
         val stems = library.stemsFile(song) ?: return
         val track = PitchTrack.load(PitchTrack.fileFor(stems))
             ?: PitchTrack.analyze(stems, only = 2..3)?.also { it.save(PitchTrack.fileFor(stems)) }
             ?: return
         val notes = sungNotes(track.hz, track.hopSeconds).filter { kept(it, song.removedParts()) }
-        val score = scoreSinging(notes, key) ?: NOT_ENOUGH
+        val score = scoreSinging(notes, key, reference) ?: notEnough(reference)
         library.updateSong(songId) { it.copy(voiceScore = score) }
     }
 
-    private suspend fun scoreTake(songId: String, takeId: String, key: KeyTrack) {
+    private suspend fun scoreTake(songId: String, takeId: String, key: KeyTrack, reference: TuningReference) {
         val song = library.library.value.song(songId) ?: return
         val take = song.takes.firstOrNull { it.id == takeId } ?: return
         val audio = library.takeFile(take)
@@ -172,17 +184,50 @@ class SingingCoach private constructor(context: Context) {
         val songRemoved = song.removedParts()
         val kept = notes.filter { kept(it, takeRemoved) }.map { toSong(it, take) }
             .filter { kept(it, songRemoved) }
-        val score = scoreSinging(kept, key) ?: NOT_ENOUGH
+        val score = scoreSinging(kept, key, reference) ?: notEnough(reference)
         library.updateSong(songId) { s ->
             s.copy(takes = s.takes.map { if (it.id == takeId) it.copy(score = score, trimSuggestion = suggestion, trimReviewed = reviewed) else it })
         }
+    }
+
+    // --- the tuning of a free recording ---
+
+    @Serializable
+    private class SavedTuning(val source: String, val version: Int, val tuning: Tuning)
+
+    /**
+     * The tuning of the instruments heard in [recording] (or a voice alone: see
+     * [Tuning.instruments]). Worked out once (about a second per minute) and kept; null if the
+     * file is unreadable.
+     */
+    suspend fun recordingTuning(recording: Recording): Tuning? = withContext(Dispatchers.Default) {
+        val audio = library.recordingFile(recording)
+        val cache = File(library.analysisDir, "rec-${recording.id}.tuning.json")
+        runCatching { json.decodeFromString(SavedTuning.serializer(), cache.readText()) }.getOrNull()
+            ?.takeIf { it.source == audio.name && it.version == Tuning.VERSION }
+            ?.let { return@withContext it.tuning }
+        var analyzer: TuningAnalyzer? = null
+        try {
+            decodeAudio(audio) { samples, frames, channels, rate ->
+                (analyzer ?: TuningAnalyzer(rate).also { analyzer = it }).add(samples, frames, channels)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Cannot measure the tuning of ${audio.name}", e)
+            return@withContext null
+        }
+        val tuning = analyzer?.finish() ?: return@withContext null
+        runCatching { cache.writeText(json.encodeToString(SavedTuning.serializer(), SavedTuning(audio.name, Tuning.VERSION, tuning))) }
+        tuning
     }
 
     companion object {
         private const val TAG = "SingingCoach"
 
         /** A take with too little singing to be judged. */
-        val NOT_ENOUGH = SingingScore(score = -1, inScalePercent = 0, centsOff = 0, version = SingingScore.VERSION)
+        private fun notEnough(reference: TuningReference) =
+            SingingScore(score = -1, inScalePercent = 0, centsOff = 0, tuningA4 = reference.a4, version = SingingScore.VERSION)
 
         /** A take's note in song time and in the song's original key. */
         fun toSong(note: SungNote, take: Take): SungNote {

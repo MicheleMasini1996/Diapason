@@ -13,8 +13,8 @@ android {
         applicationId = "it.michele.diapason"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.4"
+        versionCode = 6
+        versionName = "1.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
@@ -69,6 +69,14 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    testOptions {
+        unitTests.all {
+            it.maxHeapSize = "1g"
+            // The check on real recordings needs audio files: see TuningFilesTest.
+            it.environment("DIAPASON_TUNING_TEST_DIR", providers.gradleProperty("tuningTestDir").orElse("").get())
+        }
     }
 
     packaging {

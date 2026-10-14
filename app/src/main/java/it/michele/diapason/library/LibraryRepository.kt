@@ -267,6 +267,7 @@ class LibraryRepository private constructor(context: Context, rootDir: File? = n
         withContext(Dispatchers.IO) {
             recordingFile(recording).delete()
             PitchTrack.fileFor(recordingFile(recording)).delete()
+            File(analysisDir, "rec-${recording.id}.tuning.json").delete()
         }
     }
 

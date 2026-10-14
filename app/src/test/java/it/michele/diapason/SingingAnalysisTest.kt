@@ -3,6 +3,7 @@ package it.michele.diapason
 import it.michele.diapason.audio.analysis.KeyAnalyzer
 import it.michele.diapason.audio.analysis.KeyTrack
 import it.michele.diapason.audio.analysis.SungNote
+import it.michele.diapason.audio.analysis.TuningReference
 import it.michele.diapason.audio.analysis.scoreSinging
 import it.michele.diapason.audio.analysis.singingSpan
 import it.michele.diapason.audio.analysis.sungNotes
@@ -119,7 +120,8 @@ class SingingAnalysisTest {
     fun theBandsTuningIsFound() {
         for (cents in listOf(0.0, 20.0, -20.0, -40.0)) {
             val key = band(List(4) { cMajor }.flatten(), 2.0, cents = cents)
-            assertEquals("band at $cents cents", cents, key.tuningCents, 4.0)
+            assertEquals("band at $cents cents", cents, key.tuning.cents, 2.0)
+            assertTrue("band at $cents cents is clear", key.tuning.clear)
         }
     }
 
@@ -131,9 +133,10 @@ class SingingAnalysisTest {
             val note = if (wrongEvery > 0 && i % wrongEvery == 0) 61 else scale[i % scale.size]
             SungNote(i * 1.0, i * 1.0 + 0.8, note + offsetCents / 100)
         }
-        val good = scoreSinging(melody(0.0), key)!!
-        val flat = scoreSinging(melody(-30.0), key)!!
-        val wrong = scoreSinging(melody(0.0, wrongEvery = 4), key)!!
+        val reference = TuningReference.ofBase(key, 440.0)
+        val good = scoreSinging(melody(0.0), key, reference)!!
+        val flat = scoreSinging(melody(-30.0), key, reference)!!
+        val wrong = scoreSinging(melody(0.0, wrongEvery = 4), key, reference)!!
         assertTrue("good ${good.score}", good.score >= 95)
         assertTrue("30 cents flat ${flat.score}", flat.score in 50..65)
         assertTrue("wrong notes ${wrong.score}", wrong.score in 65..80)
@@ -148,7 +151,7 @@ class SingingAnalysisTest {
             val off = if (i in 20..23) 0.45 else 0.0 // 45 cents sharp around 20-24 s
             SungNote(i * 1.0, i * 1.0 + 0.8, 60.0 + off)
         }
-        val score = scoreSinging(notes, key)!!
+        val score = scoreSinging(notes, key, TuningReference.ofBase(key, 440.0))!!
         assertTrue(score.weakSpots.isNotEmpty())
         assertEquals(20_000.0, score.weakSpots.first().startMs.toDouble(), 1_500.0)
     }

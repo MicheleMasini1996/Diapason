@@ -7,8 +7,9 @@ import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 /**
- * Judges how in tune [notes] are against the key of the base ([key]). The notes must already
- * be in song time and in the song's original key.
+ * Judges how in tune [notes] are against the key of the base ([key]), with the A at
+ * [reference] (see [TuningReference.ofBase]). The notes must already be in song time and in
+ * the song's original key.
  *
  * Each held note counts for its length (at most 1.5 s, so one long note cannot decide
  * everything). A note on a note that fits the key of that moment earns full marks within 15
@@ -16,11 +17,11 @@ import kotlin.math.roundToLong
  * tone) off. A note
  * that does not fit the key earns nothing. Notes where the base is silent are not judged.
  */
-fun scoreSinging(notes: List<SungNote>, key: KeyTrack): SingingScore? {
+fun scoreSinging(notes: List<SungNote>, key: KeyTrack, reference: TuningReference): SingingScore? {
     val judged = ArrayList<Judged>()
     for (n in notes) {
         val allowed = key.allowedAt((n.start + n.end) / 2) ?: continue
-        val m = n.midi - key.tuningCents / 100
+        val m = n.midi - reference.cents / 100
         val nearest = m.roundToInt()
         val cents = (m - nearest) * 100
         val fits = allowed[Math.floorMod(nearest, 12)]
@@ -38,6 +39,7 @@ fun scoreSinging(notes: List<SungNote>, key: KeyTrack): SingingScore? {
         centsOff = if (offs.isEmpty()) 50 else offs[offs.size / 2].roundToInt(),
         weakSpots = weakSpots(judged, score),
         sungSeconds = judged.sumOf { it.end - it.start }.roundToInt(),
+        tuningA4 = reference.a4,
         version = SingingScore.VERSION,
     )
 }

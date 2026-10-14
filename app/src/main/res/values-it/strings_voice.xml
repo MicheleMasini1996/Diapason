@@ -74,4 +74,11 @@
         <item quantity="many">%d registrazioni</item>
         <item quantity="other">%d registrazioni</item>
     </plurals>
+    <!-- Il La con cui si confrontano le note (%1$s = nome della nota La, %2$s = Hz) -->
+    <string name="notes_tuning_base">Base: %1$s = %2$s Hz</string>
+    <string name="notes_tuning_recording">Strumenti: %1$s = %2$s Hz</string>
+    <string name="notes_tuning_unsure">Accordatura non chiara, uso %1$s = %2$s Hz</string>
+    <string name="notes_tuning_no_instruments">Nessuno strumento, uso %1$s = %2$s Hz</string>
+    <string name="notes_tuning_settings">%1$s = %2$s Hz</string>
+    <string name="notes_tuning_measuring">Misuro l\'accordatura… (per ora %1$s = %2$s Hz)</string>
 </resources>

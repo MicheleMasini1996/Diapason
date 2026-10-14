@@ -10,6 +10,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import it.michele.diapason.MainActivity
 import it.michele.diapason.R
 import it.michele.diapason.Tab
+import it.michele.diapason.audio.analysis.SingingCoach
+import it.michele.diapason.audio.analysis.Tuning
 import it.michele.diapason.audio.mic.PitchTrack
 import it.michele.diapason.audio.player.PlayerEngine
 import it.michele.diapason.audio.recorder.InputDevice
@@ -41,6 +43,7 @@ import it.michele.diapason.library.mainTitle
 import it.michele.diapason.library.versionPart
 import it.michele.diapason.ui.components.TitleSuggestion
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -181,7 +184,20 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
     private val _analysing = MutableStateFlow(false)
     val analysing: StateFlow<Boolean> = _analysing.asStateFlow()
 
+    /** Key and tuning of songs (for takes), and the tuning of free recordings. */
+    val coach = SingingCoach.get(app)
+
+    /** Tuning of the instruments in the open free recording (null while measured, or for a take). */
+    private val _tuning = MutableStateFlow<Tuning?>(null)
+    val tuning: StateFlow<Tuning?> = _tuning.asStateFlow()
+    private val _measuringTuning = MutableStateFlow(false)
+    val measuringTuning: StateFlow<Boolean> = _measuringTuning.asStateFlow()
+    private var loading: Job? = null
+
     val playPositionMs: Long get() = player.currentPosition
+
+    /** The open recording is playing (not paused). */
+    val playing: Boolean get() = player.isPlaying
 
     init {
         player.addListener(object : Player.Listener {
@@ -306,18 +322,35 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
         cuts.set(entry.removed)
         player.seekTo(startOfSound())
         _track.value = null
-        viewModelScope.launch {
+        _tuning.value = null
+        loading?.cancel()
+        loading = viewModelScope.launch {
             val audio = entry.file
             val saved = PitchTrack.load(PitchTrack.fileFor(audio))
-            _track.value = saved ?: run {
+            val track = saved ?: run {
                 // Recordings made before notes were saved: analyse once and keep the result.
                 _analysing.value = true
-                PitchTrack.analyze(audio)?.also { it.save(PitchTrack.fileFor(audio)) }.also { _analysing.value = false }
+                try {
+                    PitchTrack.analyze(audio)?.also { it.save(PitchTrack.fileFor(audio)) }
+                } finally {
+                    _analysing.value = false
+                }
+            }
+            _track.value = track
+            // A free recording is compared with the instruments heard in it (a rehearsal), if any.
+            val recording = entry.recording ?: return@launch
+            _measuringTuning.value = true
+            try {
+                _tuning.value = coach.recordingTuning(recording)
+            } finally {
+                _measuringTuning.value = false
             }
         }
     }
 
     fun togglePlay() = if (player.isPlaying) player.pause() else player.play()
+
+    fun play() = player.play()
 
     fun pause() = player.pause()
 

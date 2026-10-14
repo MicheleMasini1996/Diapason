@@ -56,7 +56,9 @@ import it.michele.diapason.ui.library.SendButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -73,17 +75,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.michele.diapason.R
+import it.michele.diapason.audio.analysis.KeyTrack
+import it.michele.diapason.audio.analysis.TuningReference
 import it.michele.diapason.audio.pitch.NoteMath
 import it.michele.diapason.library.Recording
 import it.michele.diapason.library.SongDocument
 import it.michele.diapason.ui.components.ConfirmDialog
 import it.michele.diapason.ui.components.DetailsDialog
-import it.michele.diapason.ui.components.NoteLanesGraph
+import it.michele.diapason.ui.components.NotesTransport
+import it.michele.diapason.ui.components.RecordedNotesGraph
 import it.michele.diapason.ui.components.TextInputDialog
 import it.michele.diapason.ui.components.TrackCurve
+import it.michele.diapason.ui.components.TuningLine
 import it.michele.diapason.ui.components.formatDay
 import it.michele.diapason.ui.components.formatTime
-import it.michele.diapason.ui.components.medianAround
 import it.michele.diapason.ui.components.rememberAppSettings
 import it.michele.diapason.ui.components.shareAudioFile
 import it.michele.diapason.ui.components.shareFile
@@ -95,6 +100,7 @@ import it.michele.diapason.ui.tuner.intonationOf
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import kotlinx.coroutines.launch
 
 private sealed interface RecordingDialog {
@@ -463,14 +469,25 @@ fun RecordingPlayerPage(vm: RecordingsViewModel, entryId: String) {
             modifier = Modifier.padding(start = 20.dp, bottom = 4.dp),
         )
 
-        val curve = track?.let { remember(it, settings.a4) { TrackCurve(it, settings.a4) } }
+        val (reference, measuring) = rememberReference(vm, entry, settings.a4)
+        val curve = track?.let { remember(it, reference.a4) { TrackCurve(it, reference.a4) } }
         if (curve != null) {
             NoteAtPlayhead(curve, position, settings)
-            NoteLanesGraph(
+            TuningLine(reference, settings.noteFormat, measuring = measuring, modifier = Modifier.padding(start = 20.dp, bottom = 2.dp))
+            val durationMs by rememberUpdatedState(entry.durationMs)
+            val transport = remember(vm) {
+                object : NotesTransport {
+                    override val positionSeconds get() = vm.playPositionMs / 1000.0
+                    override val durationSeconds get() = durationMs / 1000.0
+                    override val isPlaying get() = vm.playing
+                    override fun play() = vm.play()
+                    override fun pause() = vm.pause()
+                    override fun seek(seconds: Double) = vm.seek((seconds * 1000).roundToLong())
+                }
+            }
+            RecordedNotesGraph(
                 curve = curve,
-                window = { val p = position(); (p - 3.0)..(p + 5.0) },
-                centerHint = { curve.medianAround(position()) },
-                playhead = position,
+                transport = transport,
                 format = settings.noteFormat,
                 tolerance = settings.voiceToleranceCents,
                 modifier = Modifier
@@ -524,6 +541,28 @@ fun RecordingPlayerPage(vm: RecordingsViewModel, entryId: String) {
         }
     }
     RecordingDialogs(vm, dialog) { dialog = null }
+}
+
+/**
+ * The A the notes of [entry] are compared with, and whether it is being measured: a take sung
+ * over a song, the song's base (as it sounded while recording); a free recording, the
+ * instruments heard in it; else the Settings' A ([settingsA4]).
+ */
+@Composable
+private fun rememberReference(vm: RecordingsViewModel, entry: VoiceEntry, settingsA4: Double): Pair<TuningReference, Boolean> {
+    val take = entry.take
+    val song = entry.song
+    if (take != null && song != null) {
+        if (!take.withBase) return TuningReference(settingsA4, TuningReference.Source.SETTINGS) to false
+        val working by vm.coach.working.collectAsStateWithLifecycle()
+        val key by produceState<KeyTrack?>(null, song.id, song.fileName, song.stemsFileName, working) { value = vm.coach.knownKey(song) }
+        // The song's base is measured if it was not yet (as on its page).
+        LaunchedEffect(song.id) { vm.coach.refresh(song.id) }
+        return TuningReference.ofBase(key, settingsA4).moved(take.cents.toDouble()) to (song.id in working)
+    }
+    val tuning by vm.tuning.collectAsStateWithLifecycle()
+    val measuring by vm.measuringTuning.collectAsStateWithLifecycle()
+    return TuningReference.ofRecording(tuning, settingsA4) to measuring
 }
 
 /** Position slider; it alone updates every frame. */

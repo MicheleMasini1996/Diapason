@@ -15,7 +15,7 @@ import kotlin.math.sqrt
  * Every [hopSeconds] there is a window: its key ([keys]: 0-11 = major on that note, C = 0;
  * 12-23 = minor; -1 = no music) and the notes that fit there ([allowed], 12 flags from C):
  * the notes of the scale, plus any note the band plays a lot (borrowed chords, blue notes).
- * So modulations and variations are followed. [tuningCents] is how far the band is from
+ * So modulations and variations are followed. [tuning] is how far the band is from
  * A = 440 Hz. [loudness] (dB, one value per window) helps find where the music starts.
  */
 @Serializable
@@ -23,7 +23,7 @@ class KeyTrack(
     val hopSeconds: Double,
     val keys: IntArray,
     val allowed: List<BooleanArray>,
-    val tuningCents: Double,
+    val tuning: Tuning,
     val loudness: FloatArray,
 ) {
     fun windowAt(seconds: Double): Int = (seconds / hopSeconds).toInt().coerceIn(0, keys.size - 1)
@@ -36,7 +36,7 @@ class KeyTrack(
     }
 
     companion object {
-        const val VERSION = 2
+        const val VERSION = 3
     }
 }
 
@@ -63,13 +63,8 @@ class KeyAnalyzer(private val sampleRate: Int) {
     private var currentEnergy = 0.0
     private var framesInBlock = 0
 
-    // Tuning: the exact frequency of clear spectral peaks, as an angle around the semitone,
-    // averaged as a direction (so −49 and +49 cents count as close, which they are).
-    private var tuningRe = 0.0
-    private var tuningIm = 0.0
-    private val peakFrom = (150.0 * size / sampleRate).toInt().coerceAtLeast(2)
-    private val peakTo = (3000.0 * size / sampleRate).toInt().coerceAtMost(size / 2 - 2)
-    private val magnitude = FloatArray(size / 2)
+    /** The band's tuning, measured on the same sound. */
+    private val tuning = TuningAnalyzer(sampleRate)
 
     // Which fine bin each FFT bin falls in (relative to A = 440 Hz), -1 outside 80 Hz-5 kHz.
     private val binOf = IntArray(size / 2) { k ->
@@ -81,6 +76,7 @@ class KeyAnalyzer(private val sampleRate: Int) {
     }
 
     fun add(samples: FloatArray, frames: Int, channels: Int) {
+        tuning.add(samples, frames, channels)
         for (f in 0 until frames) {
             var mono = 0f
             for (c in 0 until channels) mono += samples[f * channels + c]
@@ -103,28 +99,11 @@ class KeyAnalyzer(private val sampleRate: Int) {
             im[i] = 0f
         }
         fft.forward(re, im)
-        var loudest = 0f
         for (k in 1 until size / 2) {
-            magnitude[k] = sqrt(re[k] * re[k] + im[k] * im[k])
-            if (k in peakFrom..peakTo && magnitude[k] > loudest) loudest = magnitude[k]
             val b = binOf[k]
             if (b < 0) continue
             // Square root: loud bass notes should not hide everything else.
-            current[b] += sqrt(magnitude[k])
-        }
-        for (k in peakFrom..peakTo) {
-            val m = magnitude[k]
-            if (m < loudest * 0.1f || m <= magnitude[k - 1] || m < magnitude[k + 1]) continue
-            // Where the peak really is, between FFT bins (parabola through three log magnitudes).
-            val a = ln(magnitude[k - 1] + 1e-9)
-            val b = ln(m + 1e-9)
-            val c = ln(magnitude[k + 1] + 1e-9)
-            val delta = (0.5 * (a - c) / (a - 2 * b + c)).let { if (it.isNaN()) 0.0 else it.coerceIn(-0.5, 0.5) }
-            val f = (k + delta) * sampleRate / size
-            val cents = 1200 * ln(f / 440.0) / ln(2.0)
-            val angle = 2 * PI * (cents - round(cents / 100) * 100) / 100
-            tuningRe += m * cos(angle)
-            tuningIm += m * kotlin.math.sin(angle)
+            current[b] += sqrt(sqrt(re[k] * re[k] + im[k] * im[k]))
         }
         currentEnergy += energy / size
         if (++framesInBlock == framesPerBlock) closeBlock()
@@ -144,13 +123,12 @@ class KeyAnalyzer(private val sampleRate: Int) {
         val n = blocks.size
         val loudness = FloatArray(n) { (10 * log10(blockEnergy[it] + 1e-12)).toFloat() }
         val hopSeconds = framesPerBlock.toDouble() * hop / sampleRate
-        if (n == 0) return KeyTrack(hopSeconds, IntArray(0), emptyList(), 0.0, loudness)
+        val bandTuning = tuning.finish()
+        if (n == 0) return KeyTrack(hopSeconds, IntArray(0), emptyList(), bandTuning, loudness)
 
-        // Tuning: the average direction of the peaks, back to cents (−50..+50).
-        val tuning = if (tuningRe == 0.0 && tuningIm == 0.0) 0.0 else kotlin.math.atan2(tuningIm, tuningRe) * 100 / (2 * PI)
-
-        // Chroma per block: energy within ±50 cents of each note, the band's tuning included.
-        val shift = kotlin.math.round(tuning / 10).toInt()
+        // Chroma per block: energy within ±50 cents of each note, the band's tuning included
+        // (its best guess even when unsure: it only has to be right within a quarter tone).
+        val shift = round(bandTuning.cents / 10).toInt()
         val chroma = blocks.map { b ->
             DoubleArray(12) { pc -> (-4..5).sumOf { d -> b[Math.floorMod(pc * 10 + shift + d, 120)].toDouble() } }
         }
@@ -197,7 +175,7 @@ class KeyAnalyzer(private val sampleRate: Int) {
             set
         }
         for (t in 0 until n) if (loudness[t] < quiet) keys[t] = -1
-        return KeyTrack(hopSeconds, keys, allowed, tuning, loudness)
+        return KeyTrack(hopSeconds, keys, allowed, bandTuning, loudness)
     }
 
     companion object {

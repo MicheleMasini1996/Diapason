@@ -20,12 +20,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.michele.diapason.R
 import it.michele.diapason.audio.analysis.KeyTrack
 import it.michele.diapason.audio.player.LoopRange
@@ -35,10 +38,12 @@ import it.michele.diapason.library.SingingScore
 import it.michele.diapason.library.Song
 import it.michele.diapason.library.Take
 import it.michele.diapason.library.TrimRange
+import it.michele.diapason.ui.components.NotesTransport
 import it.michele.diapason.ui.components.formatTime
 import it.michele.diapason.ui.theme.Palette
 import it.michele.diapason.ui.tuner.intonationOf
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /** "82", "–" (too little singing to judge) or null (not worked out yet). */
 internal fun scoreLabel(score: SingingScore?): String? = when {
@@ -116,21 +121,57 @@ internal fun ScoreSummary(vm: LibraryViewModel, song: Song, player: PlayerUiStat
 
 /**
  * Colours for the notes graph when the key is known: in the key and close to the centre
- * green, in the key but off-centre amber, outside the key red. [shift] is the transposition
- * the notes are drawn with (the key moves with them).
+ * green, in the key but off-centre amber, outside the key red. The notes are drawn against the
+ * base's A (see [it.michele.diapason.audio.analysis.TuningReference]), moved by [shift]
+ * semitones like the player's transposition (the key moves with them).
  */
-internal fun keyColors(key: KeyTrack, shift: Double, tolerance: Int): (Double, Float) -> Color = { seconds, midi ->
-    val original = midi - shift - key.tuningCents / 100
+internal fun keyColors(key: KeyTrack, shift: Int, tolerance: Int): (Double, Float) -> Color = { seconds, midi ->
+    val original = midi.toDouble() - shift
     val nearest = original.roundToInt()
     val fits = key.allowedAt(seconds)?.get(Math.floorMod(nearest, 12))
     if (fits == false) Palette.Bad else intonationOf((original - nearest) * 100, tolerance).color
 }
 
 /** The notes of the key at [seconds], moved by [shift] semitones like the notes drawn. */
-internal fun keyScale(key: KeyTrack, seconds: Double, shift: Double): BooleanArray? {
+internal fun keyScale(key: KeyTrack, seconds: Double, shift: Int): BooleanArray? {
     val allowed = key.allowedAt(seconds) ?: return null
-    val move = shift.roundToInt()
-    return BooleanArray(12) { pc -> allowed[Math.floorMod(pc - move, 12)] }
+    return BooleanArray(12) { pc -> allowed[Math.floorMod(pc - shift, 12)] }
+}
+
+/**
+ * The player's transposition in whole semitones, to move the notes drawn. A part of a semitone
+ * moves the base heard just as much, so against the base the notes do not move.
+ */
+internal fun wholeSemitones(semitones: Int, cents: Int): Int = (semitones + cents / 100.0).roundToInt()
+
+/** The key (and tuning) of [song]'s base once worked out, and whether it is being worked out now. */
+@Composable
+internal fun rememberSongKey(vm: LibraryViewModel, song: Song): Pair<KeyTrack?, Boolean> {
+    val working by vm.coach.working.collectAsStateWithLifecycle()
+    val key by produceState<KeyTrack?>(null, song.id, song.fileName, song.stemsFileName, working) { value = vm.coach.knownKey(song) }
+    return key to (song.id in working)
+}
+
+/** The song player, for the notes graph (song time); [take] when it is a take heard over the song. */
+internal fun songTransport(vm: LibraryViewModel, song: Song, take: Take? = null): NotesTransport = object : NotesTransport {
+    override val positionSeconds get() = vm.engine.positionMs / 1000.0
+    override val durationSeconds get() = (vm.engine.state.value.durationMs.takeIf { it > 0 } ?: song.durationMs) / 1000.0
+    override val isPlaying get() = vm.engine.player.isPlaying
+
+    // A take heard over the song only pauses: stopping the song would end it.
+    override fun play() = if (take != null) vm.takes.resumeOverBase() else vm.engine.play()
+    override fun pause() = if (take != null) vm.takes.pauseOverBase() else vm.engine.pause()
+    override fun seek(seconds: Double) = vm.engine.seekTo((seconds * 1000).roundToLong())
+}
+
+/** A take heard alone, for the notes graph (the take's own time). */
+internal fun takeTransport(vm: LibraryViewModel, take: Take): NotesTransport = object : NotesTransport {
+    override val positionSeconds get() = vm.takes.takePositionMs / 1000.0
+    override val durationSeconds get() = take.durationMs / 1000.0
+    override val isPlaying get() = vm.takes.takePlaying
+    override fun play() = vm.takes.resumeTake()
+    override fun pause() = vm.takes.pauseTake()
+    override fun seek(seconds: Double) = vm.takes.seekTake((seconds * 1000).roundToLong())
 }
 
 /** "The music seems to go from 0:38 to 4:20: keep only that?" with Cut / Review / No. */

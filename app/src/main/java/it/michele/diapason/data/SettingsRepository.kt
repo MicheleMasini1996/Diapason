@@ -81,7 +81,7 @@ class SettingsRepository private constructor(private val context: Context) {
             ),
             a4 = p[A4] ?: d.a4,
             tunerToleranceCents = p[TUNER_TOL] ?: d.tunerToleranceCents,
-            voiceToleranceCents = p[VOICE_TOL] ?: d.voiceToleranceCents,
+            voiceToleranceCents = (p[VOICE_TOL] ?: d.voiceToleranceCents).coerceAtLeast(MIN_VOICE_TOLERANCE),
             micGateDb = p[MIC_GATE] ?: d.micGateDb,
             highQualityStretch = p[HQ_STRETCH] ?: d.highQualityStretch,
             preserveFormants = p[FORMANTS] ?: d.preserveFormants,
@@ -93,6 +93,9 @@ class SettingsRepository private constructor(private val context: Context) {
     }
 
     companion object {
+        /** Finer than this, the colours would show the band's own unevenness, not the singing. */
+        const val MIN_VOICE_TOLERANCE = 10
+
         private val NAMING = stringPreferencesKey("note_naming")
         private val ACCIDENTALS = stringPreferencesKey("note_accidentals")
         private val OCTAVES = stringPreferencesKey("note_octaves")
