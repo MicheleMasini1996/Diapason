@@ -235,21 +235,19 @@ class TakeController private constructor(context: Context) {
         }
         val player = engine.state.value
         scope.launch {
-            // The measured delay when it agrees with the usual one of these headphones (else the
-            // usual one), plus what the user taught for them; the old guess when neither is known.
-            val usual = TakeSync.usualMs(library.library.value.songs.flatMap { it.takes }, output)
-            val used = if (s.recordingWithBase) TakeSync.trustedMs(measuredSyncMs, usual) else null
-            val correction = if (used != null) SyncCorrections.get(appContext, output) else 0L
+            // The measured delay plus what the user taught for these headphones; the old guess
+            // when it could not be measured.
+            val correction = if (measuredSyncMs != null) SyncCorrections.get(appContext, output) else 0L
             val syncOffsetMs = when {
                 !s.recordingWithBase -> 0L
-                used != null -> (used + correction).coerceIn(0, Take.MAX_SYNC_OFFSET_MS)
+                measuredSyncMs != null -> (measuredSyncMs + correction).coerceIn(Take.MIN_SYNC_OFFSET_MS, Take.MAX_SYNC_OFFSET_MS)
                 else -> baseStartDelayMs + Take.DEFAULT_SYNC_OFFSET_MS
             }
             if (s.recordingWithBase) {
                 Log.i(
                     TAG,
                     "Take over '$output': measured $measuredSyncMs ms from $readings readings (later ones $readingsRange ms), " +
-                        "usual $usual ms, used $used ms, correction $correction ms, " +
+                        "correction $correction ms, " +
                         "sync $syncOffsetMs ms (old guess ${baseStartDelayMs + Take.DEFAULT_SYNC_OFFSET_MS} ms)",
                 )
             }
@@ -267,7 +265,6 @@ class TakeController private constructor(context: Context) {
                     cents = player.cents,
                     syncOffsetMs = syncOffsetMs,
                     measuredSyncMs = measuredSyncMs,
-                    usedSyncMs = used,
                     output = if (s.recordingWithBase) output else "",
                 )
                 song.copy(takes = song.takes + take)

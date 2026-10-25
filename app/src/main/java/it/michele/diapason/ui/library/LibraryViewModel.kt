@@ -577,14 +577,13 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
     fun adjustTakeSync(song: Song, takeId: String, deltaMs: Long) {
         viewModelScope.launch {
             repository.updateSong(song.id) { s ->
-                s.copy(takes = s.takes.map { if (it.id == takeId) it.copy(syncOffsetMs = (it.syncOffsetMs + deltaMs).coerceIn(0, Take.MAX_SYNC_OFFSET_MS)) else it })
+                s.copy(takes = s.takes.map { if (it.id == takeId) it.copy(syncOffsetMs = (it.syncOffsetMs + deltaMs).coerceIn(Take.MIN_SYNC_OFFSET_MS, Take.MAX_SYNC_OFFSET_MS)) else it })
             }
             val take = repository.library.value.song(song.id)?.takes?.firstOrNull { it.id == takeId } ?: return@launch
             engine.takeChanged(take)
-            // The next takes recorded with the same headphones get the same correction, against
-            // the delay this one was placed with.
-            val placed = take.usedSyncMs ?: take.measuredSyncMs
-            if (placed != null && take.sharedBy.isBlank()) SyncCorrections.set(getApplication<Application>(), take.output, take.syncOffsetMs - placed)
+            // The next takes recorded with the same headphones get the same correction.
+            val measured = take.measuredSyncMs
+            if (measured != null && take.sharedBy.isBlank()) SyncCorrections.set(getApplication<Application>(), take.output, take.syncOffsetMs - measured)
         }
     }
 

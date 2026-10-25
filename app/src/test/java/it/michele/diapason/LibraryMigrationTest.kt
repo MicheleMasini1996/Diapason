@@ -56,24 +56,24 @@ class LibraryMigrationTest {
     }
 
     @Test
-    fun takesPlacedWithAnOffMeasurementGetTheirHeadphonesUsualDelayOnce() {
-        fun take(id: String, sync: Long?, measured: Long?) =
-            """{"id":"$id","name":"$id","fileName":"$id","createdAt":${id[0].code},"withBase":true,"output":"bt"""" +
-                (sync?.let { ""","syncOffsetMs":$it""" } ?: "") + (measured?.let { ""","measuredSyncMs":$it""" } ?: "") + "}"
+    fun takesVersion18PlacedWithTheUsualDelayGoBackToTheirOwnOnce() {
+        fun take(id: String, sync: Long, measured: Long?, used: Long?) =
+            """{"id":"$id","name":"$id","fileName":"$id","createdAt":1,"withBase":true,"output":"bt","syncOffsetMs":$sync""" +
+                (measured?.let { ""","measuredSyncMs":$it""" } ?: "") + (used?.let { ""","usedSyncMs":$it""" } ?: "") + "}"
         val takes = listOf(
-            take("a", 507, 507), take("b", 474, 474), take("c", 468, 468),
-            take("d", 202, 202), // measured far too low
-            take("e", null, null), // not measured: placed with the guess for wired headphones
-            take("f", 277, 202), // measured too low, but then moved by ear
+            take("a", 520, 520, null), // its own measurement: untouched
+            take("b", 491, 202, 491), // measured 202, placed at the usual 491
+            take("c", 491, null, 491), // not measured: placed at the usual 491
+            take("d", 400, 87, 491), // placed at 491, then moved by ear
         )
         val old = """{"songs":[{"id":"s","title":"B","fileName":"s.mp3","addedAt":1,"takes":[${takes.joinToString(",")}]}]}"""
-        val repaired = json.decodeFromString(Library.serializer(), old).migrated()
-        // Measured: 202, 202, 468, 474, 507: usually 468 ms.
-        val sync = repaired.songs.single().takes.associate { it.id to it.syncOffsetMs }
-        assertEquals(mapOf("a" to 507L, "b" to 474L, "c" to 468L, "d" to 468L, "e" to 468L, "f" to 277L), sync)
-        assertEquals(true, repaired.takeSyncRepaired)
-        // Done once: afterwards a take placed by the user stays where it is.
-        val later = old.replace("""{"songs"""", """{"takeSyncRepaired":true,"songs"""")
-        assertEquals(202L, json.decodeFromString(Library.serializer(), later).migrated().songs.single().takes.first { it.id == "d" }.syncOffsetMs)
+        val restored = json.decodeFromString(Library.serializer(), old).migrated()
+        val sync = restored.songs.single().takes.associate { it.id to it.syncOffsetMs }
+        assertEquals(mapOf("a" to 520L, "b" to 202L, "c" to 150L, "d" to 400L), sync)
+        assertEquals(listOf(null, null, null, null), restored.songs.single().takes.map { it.usedSyncMs })
+        assertEquals(true, restored.takeSyncRestored)
+        // Done once: afterwards nothing moves.
+        val later = old.replace("""{"songs"""", """{"takeSyncRestored":true,"songs"""")
+        assertEquals(491L, json.decodeFromString(Library.serializer(), later).migrated().songs.single().takes.first { it.id == "b" }.syncOffsetMs)
     }
 }

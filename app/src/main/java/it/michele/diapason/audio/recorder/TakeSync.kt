@@ -6,7 +6,6 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import it.michele.diapason.data.appDataStore
 import it.michele.diapason.library.Take
 import kotlinx.coroutines.flow.first
-import kotlin.math.abs
 import kotlin.math.roundToLong
 
 /**
@@ -16,7 +15,9 @@ import kotlin.math.roundToLong
  * radio link) and sings with what they hear; the voice then takes a moment to reach the file.
  * Two moments are measured on the phone's clock: when the take's first sample reached the
  * microphone, and when the song position where the take began was actually heard. Their
- * difference is how much of the take start to skip ([Take.syncOffsetMs]).
+ * difference is how much of the take start to skip ([Take.syncOffsetMs]). It is measured on
+ * every take: with some Bluetooth earbuds the delay changes from one take to the next (e.g.
+ * 87 or 520 ms), and when the song is heard before the microphone has started it is negative.
  */
 object TakeSync {
 
@@ -29,8 +30,9 @@ object TakeSync {
 
     /**
      * The delay in ms, or null when it cannot be trusted (nothing measured, or an impossible
-     * value). [heardAtNanos] are in time order: only the later half counts, as the player's clock
-     * can take a few seconds to settle once the sound starts; its median ignores odd readings.
+     * value; a little below zero is possible: the song heard before the microphone started).
+     * [heardAtNanos] are in time order: only the later half counts, as the player's clock can
+     * take a few seconds to settle once the sound starts; its median ignores odd readings.
      */
     fun offsetMs(firstSampleNanos: Long, heardAtNanos: List<Long>): Long? {
         if (firstSampleNanos == 0L || heardAtNanos.isEmpty()) return null
@@ -38,7 +40,7 @@ object TakeSync {
         val mid = sorted.size / 2
         val heard = if (sorted.size % 2 == 1) sorted[mid] else sorted[mid - 1] + (sorted[mid] - sorted[mid - 1]) / 2
         val ms = ((heard - firstSampleNanos) / 1_000_000.0).roundToLong()
-        return ms.takeIf { it in 0..Take.MAX_SYNC_OFFSET_MS }
+        return ms.takeIf { it in Take.MIN_SYNC_OFFSET_MS..Take.MAX_SYNC_OFFSET_MS }
     }
 
     /**
@@ -51,51 +53,12 @@ object TakeSync {
     }
 
     private fun settled(heardAtNanos: List<Long>) = heardAtNanos.subList(heardAtNanos.size / 2, heardAtNanos.size)
-
-    /** How far (ms) a measurement may be from the headphones' usual delay and still be trusted. */
-    const val TRUST_MS = 100L
-
-    /** Measurements needed before the usual delay of a pair of headphones counts. */
-    private const val MIN_FOR_USUAL = 3
-
-    /** The latest measurements the usual delay is worked out from. */
-    private const val USUAL_OF_LAST = 10
-
-    /**
-     * The delay [output] (a pair of headphones, see [it.michele.diapason.audio.AudioOutputs])
-     * usually has: the median of the latest delays measured with it in the user's own [takes];
-     * null until there are a few. Some phones' players include the Bluetooth delay in their clock
-     * only now and then, so one measurement can be hundreds of ms off; the usual one is steady.
-     */
-    fun usualMs(takes: List<Take>, output: String): Long? {
-        if (output.isEmpty()) return null
-        val measured = takes
-            .filter { it.output == output && it.sharedBy.isBlank() }
-            .sortedBy { it.createdAt }
-            .mapNotNull { it.measuredSyncMs }
-            .takeLast(USUAL_OF_LAST)
-            .sorted()
-        if (measured.size < MIN_FOR_USUAL) return null
-        val mid = measured.size / 2
-        return if (measured.size % 2 == 1) measured[mid] else (measured[mid - 1] + measured[mid] + 1) / 2
-    }
-
-    /**
-     * The delay to place a take with: the [measured] one when it agrees with the [usual] one (or
-     * there is no usual one yet), else the usual one; null when neither is known.
-     */
-    fun trustedMs(measured: Long?, usual: Long?): Long? = when {
-        usual == null -> measured
-        measured != null && abs(measured - usual) <= TRUST_MS -> measured
-        else -> usual
-    }
 }
 
 /**
  * What the user taught, per headphones. Some phones do not report the whole Bluetooth delay:
- * when the user moves a take earlier or later, the same correction (against the delay it was
- * placed with, [Take.usedSyncMs]) is applied to the next takes recorded with the same headphones
- * ([it.michele.diapason.audio.AudioOutputs]).
+ * when the user moves a measured take earlier or later, the same correction is applied to the
+ * next takes recorded with the same headphones ([it.michele.diapason.audio.AudioOutputs]).
  */
 object SyncCorrections {
 
