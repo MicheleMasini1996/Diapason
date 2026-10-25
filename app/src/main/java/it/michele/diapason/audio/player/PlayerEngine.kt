@@ -34,6 +34,7 @@ import it.michele.diapason.library.TrimRange
 import it.michele.diapason.library.pitchScale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -68,11 +69,17 @@ data class PlayerUiState(
     val cents: Int = 0,
     /** The song plays from its separated voice/base file, mixed with these volumes. */
     val hasStems: Boolean = false,
+    /** Volume of all the voices together, and of the base (the whole song when not separated). */
     val voiceVolume: Float = 1f,
     val baseVolume: Float = 1f,
-    /** The voice heard: null = the song's own (original), else a take sung over the base. */
-    val voiceTakeId: String? = null,
-    /** The chosen take is being prepared (a second or two). */
+    /**
+     * The voices on over the base, in the order they were turned on ([Song.voices]): the
+     * original one and takes sung over the base, as layers.
+     */
+    val voices: List<String> = listOf(Song.ORIGINAL_VOICE),
+    /** Each voice's own volume against the others; missing = full. */
+    val voiceBalance: Map<String, Float> = emptyMap(),
+    /** A take turned on is being prepared (a second or two). */
     val voiceLoading: Boolean = false,
     /** The useful part of the song (0 = from the start / to the end): playback stays inside. */
     val trimStartMs: Long = 0,
@@ -87,6 +94,17 @@ data class PlayerUiState(
 ) {
     val loop: LoopRange?
         get() = if (loopEnabled && loopA != null && loopB != null) LoopRange(loopA, loopB).takeIf { it.isValid } else null
+
+    /** The takes on over the base. */
+    val voiceTakeIds: List<String> get() = voices.filter { it != Song.ORIGINAL_VOICE }
+
+    /** The voices really heard: the original one is a voice of its own only in a separated song. */
+    val heardVoices: List<String> get() = if (hasStems) voices else voiceTakeIds
+
+    /** The voice the score and the notes graph follow: the last one turned on. */
+    val focusVoice: String? get() = heardVoices.lastOrNull()
+
+    fun balanceOf(voice: String): Float = voiceBalance[voice] ?: 1f
 }
 
 /**
@@ -229,14 +247,17 @@ class PlayerEngine private constructor(context: Context) {
             hasStems = stems != null,
             voiceVolume = song.voiceVolume,
             baseVolume = song.baseVolume,
-            voiceTakeId = song.voiceTakeId?.takeIf { id -> song.takes.any { it.id == id && it.withBase } },
+            voices = song.voices.filter { id -> id == Song.ORIGINAL_VOICE || song.takes.any { it.id == id && it.withBase } },
+            voiceBalance = song.voiceBalance,
             trimStartMs = song.trimStartMs,
             trimEndMs = song.trimEndMs,
             cuts = song.cuts,
         )
         mixOverride = null
+        preparedIds = emptySet()
+        trimCache()
         applyMix()
-        _state.value.voiceTakeId?.let { id -> loadTakeVoice(song.takes.first { it.id == id }) }
+        song.takes.filter { it.id in _state.value.voices }.forEach(::loadTakeVoice)
         stretch.speed = song.speed
         stretch.pitchScale = song.pitchScale
         val resumeAt = song.lastPositionMs
@@ -276,48 +297,78 @@ class PlayerEngine private constructor(context: Context) {
         persistSongSettings()
     }
 
-    // --- the voice heard over the base: original or a take ---
+    // --- the voices heard over the base: the original one and takes, as layers ---
 
-    /** Prepared takes (song time, ready to mix); only the last few, they are big. */
+    /** Prepared takes (song time, ready to mix): only those heard or asked for, they are big. */
     private val takeVoices = LinkedHashMap<String, TakeVoice>()
-    private var voiceJob: Job? = null
-    /** While recording with a guide voice: the user's own mix, to put back and to save. */
+    /** Takes being prepared, by id. */
+    private val loading = HashMap<String, Job>()
+    /** Takes asked for ahead (the guide of the next recording): kept ready too. */
+    private var preparedIds: Set<String> = emptySet()
+    /** While recording with guide voices: the user's own mix, to put back and to save. */
     private var mixOverride: MixSnapshot? = null
 
-    data class MixSnapshot(val voiceTakeId: String?, val voiceVolume: Float, val baseVolume: Float)
+    data class MixSnapshot(val voices: List<String>, val voiceVolume: Float, val baseVolume: Float)
 
-    /** Hears [take] over the base instead of the original voice (null = original). */
-    fun selectVoice(song: Song, take: Take?) {
+    /**
+     * Turns [voice] (a take's id, or [Song.ORIGINAL_VOICE]) on or off over the base. A voice turned
+     * on goes on top of the others, e.g. a harmony over the lead, and comes into focus. False
+     * when it would be one take too many.
+     */
+    fun setVoiceOn(song: Song, voice: String, on: Boolean): Boolean {
         if (_state.value.songId != song.id) open(song)
-        _state.update { it.copy(voiceTakeId = take?.id) }
-        if (take != null) loadTakeVoice(take)
+        if (on) {
+            val take = song.takes.firstOrNull { it.id == voice }
+            val s = _state.value
+            if (take != null && voice !in s.voices && s.voiceTakeIds.size >= MAX_TAKES_HEARD) {
+                _state.update { it.copy(error = appContext.getString(R.string.voice_too_many, MAX_TAKES_HEARD)) }
+                return false
+            }
+            _state.update { it.copy(voices = it.voices - voice + voice) }
+            take?.let(::loadTakeVoice)
+        } else {
+            _state.update { it.copy(voices = it.voices - voice) }
+        }
+        trimCache()
+        applyMix()
+        persistSongSettings()
+        return true
+    }
+
+    /** Sets [voice]'s own volume (0..1), to balance it against the other voices. */
+    fun setVoiceBalance(voice: String, volume: Float) {
+        _state.update { it.copy(voiceBalance = it.voiceBalance + (voice to volume.coerceIn(0f, 1f))) }
         applyMix()
         persistSongSettings()
     }
 
-    fun mixSnapshot() = _state.value.let { MixSnapshot(it.voiceTakeId, it.voiceVolume, it.baseVolume) }
+    fun mixSnapshot() = _state.value.let { MixSnapshot(it.voices, it.voiceVolume, it.baseVolume) }
 
     /**
-     * A mix for the time of a recording (e.g. only the base, or a guide voice quietly): heard
-     * at once, never saved; [restoreMix] puts the user's mix back.
+     * A mix for the time of a recording: the guide [voices] (each with its own balance) at
+     * [voiceVolume], over the base at [baseVolume]. Heard at once, never saved; [restoreMix] puts
+     * the user's mix back.
      */
-    fun setTemporaryMix(guide: Take?, voiceVolume: Float, baseVolume: Float) {
+    fun setTemporaryMix(song: Song, voices: List<String>, voiceVolume: Float, baseVolume: Float) {
         if (mixOverride == null) mixOverride = mixSnapshot()
-        _state.update { it.copy(voiceTakeId = guide?.id, voiceVolume = voiceVolume.coerceIn(0f, 1f), baseVolume = baseVolume.coerceIn(0f, 1f)) }
-        if (guide != null) loadTakeVoice(guide)
+        _state.update { it.copy(voices = voices, voiceVolume = voiceVolume.coerceIn(0f, 1f), baseVolume = baseVolume.coerceIn(0f, 1f)) }
+        song.takes.filter { it.id in voices }.forEach(::loadTakeVoice)
         applyMix()
     }
 
     fun restoreMix() {
         val saved = mixOverride ?: return
         mixOverride = null
-        _state.update { it.copy(voiceTakeId = saved.voiceTakeId, voiceVolume = saved.voiceVolume, baseVolume = saved.baseVolume) }
+        _state.update { it.copy(voices = saved.voices, voiceVolume = saved.voiceVolume, baseVolume = saved.baseVolume) }
+        trimCache()
         applyMix()
     }
 
-    /** Starts preparing a take early (e.g. chosen as guide before recording). */
-    fun prepareTake(take: Take) {
-        if (take.id !in takeVoices) loadTakeVoice(take, select = false)
+    /** Starts preparing [takes] early (the guide chosen before recording), so they are heard from the first second. */
+    fun prepareTakes(takes: List<Take>) {
+        preparedIds = takes.map { it.id }.toSet()
+        takes.forEach(::loadTakeVoice)
+        trimCache()
     }
 
     /** The take was moved against the song or trimmed: follow it without reloading. */
@@ -330,59 +381,69 @@ class PlayerEngine private constructor(context: Context) {
     /** A take's file or place changed for good (it was cut): prepare it again if it is heard. */
     fun reloadTake(take: Take) {
         takeVoices.remove(take.id)
-        if (_state.value.voiceTakeId == take.id) loadTakeVoice(take)
+        loading.remove(take.id)?.cancel()
+        if (take.id in keptIds()) loadTakeVoice(take)
     }
 
-    /** A take was deleted: forget it, and go back to the original voice if it was chosen. */
+    /** A take was deleted: forget it, and take it out of the voices heard. */
     fun forgetTake(takeId: String) {
         takeVoices.remove(takeId)
-        if (_state.value.voiceTakeId == takeId) _state.update { it.copy(voiceTakeId = null) }
-        if (mixOverride?.voiceTakeId == takeId) mixOverride = mixOverride?.copy(voiceTakeId = null)
+        loading.remove(takeId)?.cancel()
+        preparedIds = preparedIds - takeId
+        _state.update { it.copy(voices = it.voices - takeId, voiceBalance = it.voiceBalance - takeId) }
+        mixOverride = mixOverride?.let { it.copy(voices = it.voices - takeId) }
         applyMix()
     }
 
-    private fun loadTakeVoice(take: Take, select: Boolean = true) {
-        if (take.id in takeVoices) {
-            applyMix()
-            return
-        }
-        if (select) {
-            voiceJob?.cancel()
-            _state.update { it.copy(voiceLoading = true) }
-        }
-        val job = scope.launch {
+    private fun loadTakeVoice(take: Take) {
+        if (take.id in takeVoices || take.id in loading) return
+        // Started only once listed, so that its end always finds itself in the list.
+        val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 // The take is converted to the song's sample rate: wait until the song is loaded.
                 val rate = withTimeoutOrNull(5_000) {
                     while (player.audioFormat == null) delay(50)
                     player.audioFormat!!.sampleRate
                 } ?: return@launch
-                val voice = TakeVoiceLoader.load(take, library.takeFile(take), rate)
-                takeVoices[take.id] = voice
-                while (takeVoices.size > 2) takeVoices.remove(takeVoices.keys.first { it != take.id })
+                takeVoices[take.id] = TakeVoiceLoader.load(take, library.takeFile(take), rate)
+                trimCache()
                 applyMix()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Cannot prepare take ${take.id}", e)
-                if (_state.value.voiceTakeId == take.id) {
-                    _state.update { it.copy(voiceTakeId = null, error = appContext.getString(R.string.error_take_unreadable)) }
+                if (take.id in _state.value.voices) {
+                    _state.update { it.copy(voices = it.voices - take.id, error = appContext.getString(R.string.error_take_unreadable)) }
                     applyMix()
                 }
             } finally {
-                if (select) _state.update { it.copy(voiceLoading = false) }
+                loading.remove(take.id)
+                showLoading()
             }
         }
-        if (select) voiceJob = job
+        loading[take.id] = job
+        showLoading()
+        job.start()
     }
 
-    /** Sends the current choice of voice and volumes to the mixer. */
+    /** "Preparing" shows while a take that should be heard is not ready yet. */
+    private fun showLoading() = _state.update { s -> s.copy(voiceLoading = s.voices.any { it in loading }) }
+
+    /** Takes to keep ready: those heard, those of the user's mix during a recording, the guide asked for. */
+    private fun keptIds(): Set<String> = _state.value.voices.toSet() + mixOverride?.voices.orEmpty() + preparedIds
+
+    /** Forgets the other prepared takes (each holds the whole take in memory) and stops preparing them. */
+    private fun trimCache() {
+        val keep = keptIds()
+        takeVoices.keys.retainAll(keep)
+        loading.filterKeys { it !in keep }.values.forEach { it.cancel() }
+    }
+
+    /** Sends the voices on and the volumes to the mixer. */
     private fun applyMix() {
         val s = _state.value
-        val take = s.voiceTakeId?.let { takeVoices[it] }
-        voiceMix.take = take
-        voiceMix.takeGain = if (take != null) s.voiceVolume else 0f
-        voiceMix.voiceGain = if (s.voiceTakeId == null) s.voiceVolume else 0f
+        voiceMix.voiceGain = if (Song.ORIGINAL_VOICE in s.voices) s.voiceVolume * s.balanceOf(Song.ORIGINAL_VOICE) else 0f
+        voiceMix.takes = s.voiceTakeIds.mapNotNull { id -> takeVoices[id]?.let { TakeLayer(it, s.voiceVolume * s.balanceOf(id)) } }
         voiceMix.baseGain = s.baseVolume
     }
 
@@ -394,6 +455,8 @@ class PlayerEngine private constructor(context: Context) {
         player.clearMediaItems()
         _state.value = PlayerUiState()
         mixOverride = null
+        preparedIds = emptySet()
+        trimCache()
         applyMix()
     }
 
@@ -501,12 +564,12 @@ class PlayerEngine private constructor(context: Context) {
             delay(600)
             val s = _state.value
             val id = s.songId ?: return@launch
-            // During a recording with a guide voice, the user's own mix is what gets saved.
-            val mix = mixOverride ?: MixSnapshot(s.voiceTakeId, s.voiceVolume, s.baseVolume)
+            // During a recording with guide voices, the user's own mix is what gets saved.
+            val mix = mixOverride ?: MixSnapshot(s.voices, s.voiceVolume, s.baseVolume)
             library.updateSong(id) {
                 it.copy(
                     speed = s.speed, semitones = s.semitones, cents = s.cents,
-                    voiceVolume = mix.voiceVolume, baseVolume = mix.baseVolume, voiceTakeId = mix.voiceTakeId,
+                    voiceVolume = mix.voiceVolume, baseVolume = mix.baseVolume, voices = mix.voices, voiceBalance = s.voiceBalance,
                 )
             }
         }
@@ -646,6 +709,9 @@ class PlayerEngine private constructor(context: Context) {
 
     companion object {
         private const val TAG = "PlayerEngine"
+
+        /** Takes heard at once, at most: each one is held whole in memory (about 25 MB for 4 minutes). */
+        const val MAX_TAKES_HEARD = 6
         const val MIN_SPEED = 0.25
         const val MAX_SPEED = 2.0
 

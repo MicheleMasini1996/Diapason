@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.michele.diapason.R
 import it.michele.diapason.audio.analysis.KeyTrack
 import it.michele.diapason.audio.player.LoopRange
+import it.michele.diapason.audio.player.PlayerEngine
 import it.michele.diapason.audio.player.PlayerUiState
 import it.michele.diapason.audio.recorder.RecordingGuide
 import it.michele.diapason.library.SingingScore
@@ -55,39 +56,56 @@ internal fun scoreLabel(score: SingingScore?): String? = when {
 /** Takes that can be heard over the base, oldest first (so their numbers read in order). */
 internal fun voiceTakes(song: Song): List<Take> = song.takes.filter { it.withBase }.sortedBy { it.createdAt }
 
+/** The voices that can be heard over the base, in a fixed order: the original one, then the takes. */
+internal fun voiceOrder(song: Song): List<String> =
+    listOfNotNull(Song.ORIGINAL_VOICE.takeIf { song.stemsFileName != null }) + voiceTakes(song).map { it.id }
+
+/** "Original" or the take's name. */
+@Composable
+internal fun voiceName(song: Song, voice: String): String =
+    song.takes.firstOrNull { it.id == voice }?.label ?: stringResource(R.string.voice_original)
+
 /**
- * Which voice is heard over the base: the original one (or none, for a song that is not
- * separated) or one of the takes, each with its score.
+ * The voices heard over the base, each on or off: the original one (in a separated song) and the
+ * takes sung over it, each with its score. Several together build up a harmony.
  */
 @Composable
 internal fun VoiceChoices(vm: LibraryViewModel, song: Song, player: PlayerUiState) {
     val takes = voiceTakes(song)
-    if (takes.isEmpty()) return
+    // Without takes there is nothing to choose, unless the original voice was turned off.
+    if (takes.isEmpty() && (song.stemsFileName == null || Song.ORIGINAL_VOICE in player.voices)) return
     Text(
         stringResource(R.string.voice_heard),
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    val full = player.voiceTakeIds.size >= PlayerEngine.MAX_TAKES_HEARD
     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        item {
-            val name = stringResource(if (song.stemsFileName != null) R.string.voice_original else R.string.voice_none)
-            val label = scoreLabel(song.voiceScore)?.takeIf { song.stemsFileName != null }?.let { "$name · $it" } ?: name
-            FilterChip(selected = player.voiceTakeId == null, onClick = { vm.selectVoice(song, null) }, label = { Text(label) })
+        if (song.stemsFileName != null) {
+            item {
+                val name = stringResource(R.string.voice_original)
+                val label = scoreLabel(song.voiceScore)?.let { "$name · $it" } ?: name
+                val on = Song.ORIGINAL_VOICE in player.voices
+                FilterChip(selected = on, onClick = { vm.setVoiceOn(song, Song.ORIGINAL_VOICE, !on) }, label = { Text(label) })
+            }
         }
         items(takes, key = { it.id }) { take ->
             val label = scoreLabel(take.score)?.let { "${take.label} · $it" } ?: take.label
-            FilterChip(selected = player.voiceTakeId == take.id, onClick = { vm.selectVoice(song, take) }, label = { Text(label) })
+            val on = take.id in player.voices
+            FilterChip(selected = on, enabled = on || !full, onClick = { vm.setVoiceOn(song, take.id, !on) }, label = { Text(label) })
         }
     }
+    if (full) Hint(stringResource(R.string.voice_too_many, PlayerEngine.MAX_TAKES_HEARD))
     if (player.voiceLoading) Busy(stringResource(R.string.voice_preparing))
 }
 
-/** The score of the voice heard, and the passages to practise (a tap loops one). */
+/** The score of the voice in focus (the last one turned on), and the passages to practise (a tap loops one). */
 @Composable
 internal fun ScoreSummary(vm: LibraryViewModel, song: Song, player: PlayerUiState, working: Boolean) {
-    val take = song.takes.firstOrNull { it.id == player.voiceTakeId }
-    val score = if (take != null) take.score else song.voiceScore.takeIf { song.stemsFileName != null }
+    val focus = player.focusVoice ?: return
+    val take = song.takes.firstOrNull { it.id == focus }
     if (take == null && song.stemsFileName == null) return
+    val score = if (take != null) take.score else song.voiceScore
     when {
         score == null && working -> Busy(stringResource(R.string.score_working))
         score == null -> Unit
@@ -203,24 +221,35 @@ internal fun trimSuggestionText(range: TrimRange, durationMs: Long, singing: Boo
 }
 
 /**
- * What plays in the headphones besides the base while recording: nothing (the user sings
- * instead of the voice), the original voice or an earlier take, at a chosen volume.
+ * What plays in the headphones besides the base while recording: the voices already there (the
+ * original one, earlier takes), each on or off, at a chosen volume. With none on, the user sings
+ * instead of the voice; with some on, the new take adds a part to them (e.g. a harmony).
  */
 @Composable
-internal fun GuideChoice(song: Song, guide: String, volume: Float, onGuide: (String) -> Unit, onVolume: (Float) -> Unit) {
+internal fun GuideChoice(song: Song, guide: List<String>, volume: Float, onGuide: (List<String>) -> Unit, onVolume: (Float) -> Unit) {
     val takes = voiceTakes(song)
     if (song.stemsFileName == null && takes.isEmpty()) return
     Text(stringResource(R.string.guide_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val full = guide.count { it != Song.ORIGINAL_VOICE } >= PlayerEngine.MAX_TAKES_HEARD
+    fun toggle(voice: String) = onGuide(if (voice in guide) guide - voice else guide + voice)
     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        item { FilterChip(selected = guide == GUIDE_NONE, onClick = { onGuide(GUIDE_NONE) }, label = { Text(stringResource(R.string.guide_base_only)) }) }
         if (song.stemsFileName != null) {
-            item { FilterChip(selected = guide == GUIDE_ORIGINAL, onClick = { onGuide(GUIDE_ORIGINAL) }, label = { Text(stringResource(R.string.guide_original)) }) }
+            item {
+                FilterChip(
+                    selected = Song.ORIGINAL_VOICE in guide,
+                    onClick = { toggle(Song.ORIGINAL_VOICE) },
+                    label = { Text(stringResource(R.string.guide_original)) },
+                )
+            }
         }
         items(takes, key = { it.id }) { take ->
-            FilterChip(selected = guide == take.id, onClick = { onGuide(take.id) }, label = { Text(take.label) })
+            val on = take.id in guide
+            FilterChip(selected = on, enabled = on || !full, onClick = { toggle(take.id) }, label = { Text(take.label) })
         }
     }
-    if (guide != GUIDE_NONE) {
+    if (guide.isEmpty()) {
+        Hint(stringResource(R.string.guide_base_only))
+    } else {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.guide_volume), style = MaterialTheme.typography.bodySmall)
             Slider(value = volume, onValueChange = onVolume, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
@@ -229,14 +258,10 @@ internal fun GuideChoice(song: Song, guide: String, volume: Float, onGuide: (Str
     }
 }
 
-internal const val GUIDE_NONE = "base"
-internal const val GUIDE_ORIGINAL = "original"
-
-/** The guide chosen in [GuideChoice], ready for the recorder. */
-internal fun recordingGuide(song: Song, guide: String, volume: Float): RecordingGuide = when (guide) {
-    GUIDE_NONE -> RecordingGuide.BaseOnly
-    GUIDE_ORIGINAL -> if (song.stemsFileName != null) RecordingGuide.Original(volume) else RecordingGuide.BaseOnly
-    else -> song.takes.firstOrNull { it.id == guide }?.let { RecordingGuide.EarlierTake(it, volume) } ?: RecordingGuide.BaseOnly
+/** The guide chosen in [GuideChoice], ready for the recorder: only voices [song] really has. */
+internal fun recordingGuide(song: Song, guide: List<String>, volume: Float): RecordingGuide {
+    val available = voiceOrder(song)
+    return RecordingGuide(guide.filter { it in available }, volume)
 }
 
 @Composable

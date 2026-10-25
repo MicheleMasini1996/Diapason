@@ -74,6 +74,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -411,10 +412,13 @@ private fun SeparationCard(vm: LibraryViewModel, song: Song, player: PlayerUiSta
                 )
                 TextButton(onClick = vm::cancelSeparation) { Text(stringResource(R.string.common_cancel)) }
             }
-            // Original voice or one of the takes, over the base.
+            // The original voice and the takes, as layers over the base.
             VoiceChoices(vm, song, player)
-            if (song.stemsFileName != null || player.voiceTakeId != null) {
-                StemSlider(stringResource(R.string.song_stem_voice), player.voiceVolume) { vm.engine.setStemVolumes(it, player.baseVolume) }
+            if (song.stemsFileName != null || player.voiceTakeIds.isNotEmpty()) {
+                val several = player.heardVoices.size > 1
+                StemSlider(stringResource(if (several) R.string.song_stem_voices else R.string.song_stem_voice), player.voiceVolume) {
+                    vm.engine.setStemVolumes(it, player.baseVolume)
+                }
                 StemSlider(stringResource(R.string.song_stem_backing), player.baseVolume) { vm.engine.setStemVolumes(player.voiceVolume, it) }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(
@@ -426,6 +430,24 @@ private fun SeparationCard(vm: LibraryViewModel, song: Song, player: PlayerUiSta
                             selected = player.voiceVolume == v && player.baseVolume == b,
                             onClick = { vm.engine.setStemVolumes(v, b) },
                             label = { Text(stringResource(label)) },
+                        )
+                    }
+                }
+                if (several) {
+                    // Each voice against the others, e.g. the lead louder than a harmony.
+                    Text(
+                        stringResource(R.string.voice_balance),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    voiceOrder(song).filter { it in player.heardVoices }.forEach { voice ->
+                        StemSlider(voiceName(song, voice), player.balanceOf(voice), labelWidth = 96.dp) { vm.engine.setVoiceBalance(voice, it) }
+                    }
+                    player.focusVoice?.let { focus ->
+                        Text(
+                            stringResource(R.string.voice_focus, voiceName(song, focus)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -517,8 +539,9 @@ private sealed interface VoiceNotesState {
 @Composable
 private fun VoiceNotes(vm: LibraryViewModel, song: Song, player: PlayerUiState) {
     val settings by rememberAppSettings()
-    // The notes of the voice heard: the original one, or the chosen take.
-    val take = song.takes.firstOrNull { it.id == player.voiceTakeId }
+    // The notes of the voice in focus: the last one turned on, the original one or a take.
+    val focus = player.focusVoice ?: return
+    val take = song.takes.firstOrNull { it.id == focus }
     if (take == null && song.stemsFileName == null) return
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.song_voice_notes), modifier = Modifier.weight(1f))
@@ -579,9 +602,9 @@ private fun VoiceNotes(vm: LibraryViewModel, song: Song, player: PlayerUiState) 
 }
 
 @Composable
-private fun StemSlider(label: String, value: Float, onChange: (Float) -> Unit) {
+private fun StemSlider(label: String, value: Float, labelWidth: Dp = 56.dp, onChange: (Float) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, modifier = Modifier.width(56.dp))
+        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(labelWidth))
         Slider(value = value, onValueChange = onChange, modifier = Modifier.weight(1f))
         Text(stringResource(R.string.player_percent, (value * 100).roundToInt()), modifier = Modifier.width(48.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
     }
@@ -734,11 +757,19 @@ private fun TakesTab(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var withBase by rememberSaveable { mutableStateOf(true) }
-    // What plays in the headphones besides the base while recording.
-    var guide by rememberSaveable { mutableStateOf(GUIDE_NONE) }
-    var guideVolume by rememberSaveable { mutableStateOf(0.4f) }
+    // What plays in the headphones besides the base while recording: the voices heard in the
+    // player, at their volume, until other ones are picked here.
+    val player by vm.engine.state.collectAsStateWithLifecycle()
+    var pickedGuide by rememberSaveable(song.id) { mutableStateOf<List<String>?>(null) }
+    var pickedGuideVolume by rememberSaveable(song.id) { mutableStateOf<Float?>(null) }
+    val playerMix = player.songId == song.id
+    val guide = pickedGuide ?: if (playerMix) player.heardVoices else emptyList()
+    val guideVolume = pickedGuideVolume ?: if (playerMix) player.voiceVolume else 1f
     var micDenied by remember { mutableStateOf(false) }
     val start = { vm.takes.startRecording(song, withBase, if (withBase) recordingGuide(song, guide, guideVolume) else RecordingGuide.BaseOnly) }
+    // Get the guide's takes ready now, so they are heard from the first second.
+    val guideTakes = if (withBase && takeState.recordingSongId == null) guide.filter { id -> song.takes.any { it.id == id } } else emptyList()
+    LaunchedEffect(song.id, guideTakes) { vm.engine.prepareTakes(song.takes.filter { it.id in guideTakes }) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         micDenied = !granted
         if (granted) start()
@@ -785,12 +816,8 @@ private fun TakesTab(
                         song = song,
                         guide = guide,
                         volume = guideVolume,
-                        onGuide = { id ->
-                            guide = id
-                            // Get an earlier take ready now, so it is heard from the first second.
-                            song.takes.firstOrNull { it.id == id }?.let(vm.engine::prepareTake)
-                        },
-                        onVolume = { guideVolume = it },
+                        onGuide = { pickedGuide = ArrayList(it) },
+                        onVolume = { pickedGuideVolume = it },
                     )
                 }
             }

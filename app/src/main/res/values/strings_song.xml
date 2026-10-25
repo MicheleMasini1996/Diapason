@@ -30,6 +30,7 @@
     <string name="song_sep_delete">Delete separation</string>
     <string name="song_sep_background">Fastest with this page open. You can also use other apps or turn off the screen, but the separation may slow down.</string>
     <string name="song_stem_voice">Voice</string>
+    <string name="song_stem_voices">Voices</string>
     <string name="song_stem_backing">Backing</string>
     <string name="song_mix_all">All</string>
     <string name="song_mix_backing_only">Backing only</string>
@@ -111,9 +112,11 @@
     <string name="song_voice_notes_reading">Reading the notes of the voice…</string>
     <string name="song_voice_notes_none">No sung notes found in the voice.</string>
     <string name="song_versions">Versions</string>
-    <string name="voice_heard">Voice heard</string>
+    <string name="voice_heard">Voices heard</string>
     <string name="voice_original">Original</string>
-    <string name="voice_none">None</string>
+    <string name="voice_too_many">Up to %1$d takes at once: turn one off first.</string>
+    <string name="voice_balance">Each voice</string>
+    <string name="voice_focus">Score and notes: %1$s</string>
     <string name="voice_preparing">Preparing the take…</string>
     <string name="score_working">Working out the score…</string>
     <string name="score_too_little">Too little singing to give a score.</string>

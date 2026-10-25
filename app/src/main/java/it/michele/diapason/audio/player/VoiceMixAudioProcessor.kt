@@ -12,9 +12,10 @@ import java.nio.ByteBuffer
  * The song's mixer, before speed and pitch are changed:
  * - a separated song (4 channels: base L/R, voice L/R) comes out as stereo with the user's
  *   volumes for base and original voice;
- * - a [take] (the user singing) can be added on top, lined up with the song through [clock].
+ * - [takes] (the user singing, maybe several parts of a harmony) can be added on top, lined up
+ *   with the song through [clock].
  *
- * Because it works in song time, the take then follows speed, transposition and loops exactly
+ * Because it works in song time, the takes then follow speed, transposition and loops exactly
  * like the original voice. Changes are heard almost at once, without interrupting playback.
  */
 @OptIn(UnstableApi::class)
@@ -24,9 +25,8 @@ class VoiceMixAudioProcessor(private val clock: StreamClock) : BaseAudioProcesso
     @Volatile var voiceGain: Float = 1f
     /** Volume of the base, or of the whole song when it is not separated. */
     @Volatile var baseGain: Float = 1f
-    /** A take to mix in, already in song time; null for none. */
-    @Volatile var take: TakeVoice? = null
-    @Volatile var takeGain: Float = 1f
+    /** Takes to mix in, each already in song time and with its own volume; empty for none. */
+    @Volatile var takes: List<TakeLayer> = emptyList()
 
     /** Song frame of the next input sample; -1 until known after a flush. */
     private var nextFrame = -1L
@@ -63,16 +63,18 @@ class VoiceMixAudioProcessor(private val clock: StreamClock) : BaseAudioProcesso
         val out = replaceOutputBuffer(frames * outChannels * 2)
         val v = voiceGain
         val b = baseGain
-        val t = take?.takeIf { it.songRate == sampleRate }
-        val tg = takeGain
+        val layers = takes.filter { it.voice.songRate == sampleRate }.toTypedArray()
+        // Voices added on top can pass full scale together: soften those peaks instead of clipping.
+        val soft = layers.isNotEmpty()
         var p = inputBuffer.position()
         for (i in 0 until frames) {
-            val sung = if (t != null) t.sampleAt(nextFrame + i) * tg else 0f
+            var sung = 0f
+            for (layer in layers) sung += layer.voice.sampleAt(nextFrame + i) * layer.gain
             if (stems) {
-                out.putShort(clamp(inputBuffer.getShort(p) * b + inputBuffer.getShort(p + 4) * v + sung))
-                out.putShort(clamp(inputBuffer.getShort(p + 2) * b + inputBuffer.getShort(p + 6) * v + sung))
+                out.putShort(mix(inputBuffer.getShort(p) * b + inputBuffer.getShort(p + 4) * v + sung, soft))
+                out.putShort(mix(inputBuffer.getShort(p + 2) * b + inputBuffer.getShort(p + 6) * v + sung, soft))
             } else {
-                for (c in 0 until channels) out.putShort(clamp(inputBuffer.getShort(p + c * 2) * b + sung))
+                for (c in 0 until channels) out.putShort(mix(inputBuffer.getShort(p + c * 2) * b + sung, soft))
             }
             p += channels * 2
         }
@@ -86,7 +88,12 @@ class VoiceMixAudioProcessor(private val clock: StreamClock) : BaseAudioProcesso
     }
 
     private fun clamp(x: Float): Short = x.toInt().coerceIn(-32768, 32767).toShort()
+
+    private fun mix(x: Float, soft: Boolean): Short = if (soft) clamp(TakeLevel.limit(x / 32768f) * 32768f) else clamp(x)
 }
+
+/** A take in the mix: its samples and how loud it is heard. */
+class TakeLayer(val voice: TakeVoice, val gain: Float)
 
 /**
  * A take ready to be mixed: mono 16-bit [samples] at the take's own rate ([takeRate]), in song

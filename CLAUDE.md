@@ -52,6 +52,9 @@ export JAVA_HOME=~/Android/jdk ANDROID_HOME=~/Android/sdk
 
 ## Releasing a version (when a change is finished)
 
+Every new version must end up on the owner's phone: installed over the old one, and as the only
+Diapason APK in the Download folder (steps 3 and 4). Never skip them.
+
 1. Raise `versionCode` (+1) and `versionName` (+0.1) in `app/build.gradle.kts`: friends' copies
    only update over a higher code.
 2. Build for every phone (arm64 and armv7, no `-Pabi`): `./gradlew :app:assembleRelease`.

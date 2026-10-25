@@ -1,6 +1,7 @@
 package it.michele.diapason
 
 import it.michele.diapason.library.Library
+import it.michele.diapason.library.Song
 import it.michele.diapason.library.migrated
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -26,5 +27,20 @@ class LibraryMigrationTest {
         assertEquals("Creep", r.title)
         assertEquals("Radiohead", r.artist)
         assertEquals(5, r.date)
+    }
+
+    @Test
+    fun theOneTakeHeardInsteadOfTheOriginalVoiceBecomesTheOnlyVoiceOn() {
+        val old = """{"songs":[{"id":"s","title":"Creep","fileName":"s.mp3","addedAt":1,"voiceTakeId":"t"}]}"""
+        val s = json.decodeFromString(Library.serializer(), old).migrated().songs.single()
+        assertEquals(listOf("t"), s.voices)
+        assertEquals(null, s.voiceTakeId)
+    }
+
+    @Test
+    fun aSongWithTheOriginalVoiceKeepsItOn() {
+        val old = """{"songs":[{"id":"s","title":"Creep","fileName":"s.mp3","addedAt":1}]}"""
+        val s = json.decodeFromString(Library.serializer(), old).migrated().songs.single()
+        assertEquals(listOf(Song.ORIGINAL_VOICE), s.voices)
     }
 }

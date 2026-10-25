@@ -87,10 +87,17 @@ data class Song(
     val takes: List<Take> = emptyList(),
     /** Voice and base separated by the AI model (4-channel file), if done. */
     val stemsFileName: String? = null,
-    /** Mixer volumes (0..1) used when the song has stems. */
+    /** Mixer volumes (0..1): all the voices heard together, and the base (the whole song when not separated). */
     val voiceVolume: Float = 1f,
     val baseVolume: Float = 1f,
-    /** The voice heard over the base: null = the original one, else one of [takes]. */
+    /**
+     * The voices heard over the base, in the order they were turned on: [ORIGINAL_VOICE] (the
+     * separated voice) and takes by id. Several together build up a harmony.
+     */
+    val voices: List<String> = listOf(ORIGINAL_VOICE),
+    /** Each voice's own volume (0..1) against the others, by [voices] id; missing = full. */
+    val voiceBalance: Map<String, Float> = emptyMap(),
+    /** Before version 1.6: the one take heard instead of the original voice (read into [voices]). */
     val voiceTakeId: String? = null,
     /** The useful part (e.g. without the chatter before a rehearsal); 0 = from the start / to the end. */
     override val trimStartMs: Long = 0,
@@ -107,6 +114,11 @@ data class Song(
     val documents: List<SongDocument> = emptyList(),
 ) : Cuttable {
     val pitchScale: Double get() = pitchScale(semitones, cents)
+
+    companion object {
+        /** The separated voice of the song itself, among [voices]. */
+        const val ORIGINAL_VOICE = "original"
+    }
 }
 
 /** A named section to repeat, e.g. "Ritornello". */
@@ -240,6 +252,8 @@ data class Folder(
 
 /** Brings a library saved by an older version up to date. */
 fun Library.migrated(): Library = copy(
+    // Before 1.6 one take was heard instead of the original voice; now voices are layers.
+    songs = songs.map { s -> s.voiceTakeId?.let { s.copy(voices = listOf(it), voiceTakeId = null) } ?: s },
     recordings = recordings.map { r ->
         r.copy(
             title = r.title.ifEmpty { r.name },

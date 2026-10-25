@@ -189,7 +189,7 @@ class LibraryRepository private constructor(context: Context, rootDir: File? = n
     /** Deletes the separated voice/base file to free space; the song itself stays. */
     suspend fun deleteStems(songId: String) {
         val file = _library.value.song(songId)?.let(::stemsFile)
-        updateSong(songId) { it.copy(stemsFileName = null, voiceScore = null, voiceTakeId = null) }
+        updateSong(songId) { it.copy(stemsFileName = null, voiceScore = null) }
         withContext(Dispatchers.IO) {
             file?.delete()
             file?.let { PitchTrack.fileFor(it).delete() }
@@ -199,7 +199,7 @@ class LibraryRepository private constructor(context: Context, rootDir: File? = n
     suspend fun deleteTake(songId: String, takeId: String) {
         val take = _library.value.song(songId)?.takes?.firstOrNull { it.id == takeId } ?: return
         updateSong(songId) { s ->
-            s.copy(takes = s.takes.filterNot { it.id == takeId }, voiceTakeId = s.voiceTakeId?.takeIf { it != takeId })
+            s.copy(takes = s.takes.filterNot { it.id == takeId }, voices = s.voices - takeId, voiceBalance = s.voiceBalance - takeId)
         }
         withContext(Dispatchers.IO) {
             takeFile(take).delete()

@@ -599,8 +599,10 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
 
     val coach = SingingCoach.get(app)
 
-    /** Hears [take] over the base instead of the original voice (null = original / none). */
-    fun selectVoice(song: Song, take: Take?) = engine.selectVoice(song, take)
+    /** Turns a voice over the base on or off: the original one ([Song.ORIGINAL_VOICE]) or a take's id. */
+    fun setVoiceOn(song: Song, voice: String, on: Boolean) {
+        engine.setVoiceOn(song, voice, on)
+    }
 
     /** Keeps [startMs]..[endMs] of a take (0 = from the start / to the end); the score is redone. */
     fun setTakeTrim(song: Song, take: Take, startMs: Long, endMs: Long) {

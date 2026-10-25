@@ -30,6 +30,7 @@
     <string name="song_sep_delete">Supprimer la séparation</string>
     <string name="song_sep_background">C\'est plus rapide avec cette page ouverte. Vous pouvez aussi utiliser d\'autres applis ou éteindre l\'écran, mais la séparation peut ralentir.</string>
     <string name="song_stem_voice">Voix</string>
+    <string name="song_stem_voices">Voix</string>
     <!-- Short on purpose: the label box is narrow (56 dp) -->
     <string name="song_stem_backing">Accomp.</string>
     <string name="song_mix_all">Tout</string>
@@ -114,9 +115,11 @@
     <string name="song_voice_notes_reading">Lecture des notes de la voix…</string>
     <string name="song_voice_notes_none">Aucune note chantée trouvée dans la voix.</string>
     <string name="song_versions">Versions</string>
-    <string name="voice_heard">Voix entendue</string>
+    <string name="voice_heard">Voix entendues</string>
     <string name="voice_original">Originale</string>
-    <string name="voice_none">Aucune</string>
+    <string name="voice_too_many">%1$d prises au plus en même temps : coupez-en une d\'abord.</string>
+    <string name="voice_balance">Chaque voix</string>
+    <string name="voice_focus">Note et notes chantées : %1$s</string>
     <string name="voice_preparing">Préparation de la prise…</string>
     <string name="score_working">Calcul de la note…</string>
     <string name="score_too_little">Trop peu de chant pour donner une note.</string>

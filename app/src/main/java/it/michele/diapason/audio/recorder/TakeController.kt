@@ -32,16 +32,15 @@ import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.max
 
-/** What plays in the headphones, besides the base, while recording a take. */
-sealed interface RecordingGuide {
-    /** Only the base: the user sings instead of the original voice. */
-    data object BaseOnly : RecordingGuide
-
-    /** The original (separated) voice, quietly, as a guide. */
-    data class Original(val volume: Float) : RecordingGuide
-
-    /** An earlier take, as a guide. */
-    data class EarlierTake(val take: Take, val volume: Float) : RecordingGuide
+/**
+ * What plays in the headphones, besides the base, while recording a take: some [voices] (the
+ * original one, earlier takes: the parts already there when adding a harmony) at [volume].
+ * None: the user sings instead of the original voice.
+ */
+data class RecordingGuide(val voices: List<String>, val volume: Float) {
+    companion object {
+        val BaseOnly = RecordingGuide(emptyList(), 0f)
+    }
 }
 
 data class TakeState(
@@ -169,11 +168,7 @@ class TakeController private constructor(context: Context) {
         if (withBase) {
             engine.open(song)
             val base = engine.state.value.baseVolume.takeIf { it > 0f } ?: 1f
-            when (guide) {
-                RecordingGuide.BaseOnly -> engine.setTemporaryMix(null, 0f, base)
-                is RecordingGuide.Original -> engine.setTemporaryMix(null, guide.volume, base)
-                is RecordingGuide.EarlierTake -> engine.setTemporaryMix(guide.take, guide.volume, base)
-            }
+            engine.setTemporaryMix(song, guide.voices, guide.volume, base)
             val loop = engine.state.value.loop
             loopWasEnabled = engine.state.value.loopEnabled
             // The take is one straight line in time: the song must not jump back while recording.
@@ -280,15 +275,15 @@ class TakeController private constructor(context: Context) {
     }
 
     /**
-     * Plays [take]: alone, or with [withBase] over the song (the take becomes the voice heard,
-     * mixed in song time: it follows speed, transposition and loops).
+     * Plays [take]: alone, or with [withBase] over the song (the take is added on top of the voices
+     * heard, mixed in song time: it follows speed, transposition and loops).
      */
     fun play(song: Song, take: Take, withBase: Boolean) {
         if (_state.value.isRecording) return
         stopPlayback()
         holding = false
         if (withBase && take.withBase) {
-            engine.selectVoice(song, take)
+            if (!engine.setVoiceOn(song, take.id, true)) return
             // Where the kept part of the take begins, in the song.
             engine.seekTo((take.songPositionMs + (take.trimStartMs - take.syncOffsetMs) * take.speed).toLong().coerceAtLeast(0))
             baseStarted = false
