@@ -30,10 +30,10 @@ class LibraryMigrationTest {
     }
 
     @Test
-    fun theOneTakeHeardInsteadOfTheOriginalVoiceBecomesTheOnlyVoiceOn() {
+    fun theTakeHeardInsteadOfTheOriginalVoiceGoesOnTopOfIt() {
         val old = """{"songs":[{"id":"s","title":"Creep","fileName":"s.mp3","addedAt":1,"voiceTakeId":"t"}]}"""
         val s = json.decodeFromString(Library.serializer(), old).migrated().songs.single()
-        assertEquals(listOf("t"), s.voices)
+        assertEquals(listOf(Song.ORIGINAL_VOICE, "t"), s.voices)
         assertEquals(null, s.voiceTakeId)
     }
 
@@ -42,5 +42,16 @@ class LibraryMigrationTest {
         val old = """{"songs":[{"id":"s","title":"Creep","fileName":"s.mp3","addedAt":1}]}"""
         val s = json.decodeFromString(Library.serializer(), old).migrated().songs.single()
         assertEquals(listOf(Song.ORIGINAL_VOICE), s.voices)
+    }
+
+    @Test
+    fun theOriginalVoiceLeftOffByVersion16IsTurnedBackOnOnlyOnce() {
+        val saved16 = """{"songs":[{"id":"s","title":"Creep","fileName":"s.mp3","addedAt":1,"voices":["t"]}]}"""
+        val repaired = json.decodeFromString(Library.serializer(), saved16).migrated()
+        assertEquals(listOf(Song.ORIGINAL_VOICE, "t"), repaired.songs.single().voices)
+        assertEquals(true, repaired.originalVoiceRestored)
+        // Afterwards the original voice turned off by the user stays off.
+        val savedLater = """{"songs":[{"id":"s","title":"Creep","fileName":"s.mp3","addedAt":1,"voices":["t"]}],"originalVoiceRestored":true}"""
+        assertEquals(listOf("t"), json.decodeFromString(Library.serializer(), savedLater).migrated().songs.single().voices)
     }
 }

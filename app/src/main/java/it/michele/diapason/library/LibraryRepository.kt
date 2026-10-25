@@ -339,7 +339,7 @@ class LibraryRepository private constructor(context: Context, rootDir: File? = n
     // --- storage ---
 
     private fun readIndex(): Library = try {
-        if (indexFile.exists()) json.decodeFromString(Library.serializer(), indexFile.readText()).migrated().withMergedFolders() else Library()
+        if (indexFile.exists()) json.decodeFromString(Library.serializer(), indexFile.readText()).migrated().withMergedFolders() else Library().migrated()
     } catch (e: Exception) {
         // Never lose the user's data silently: keep the unreadable file aside.
         Log.e(TAG, "Library index unreadable, keeping a backup", e)

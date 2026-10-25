@@ -10,6 +10,8 @@ data class Library(
     val folders: List<Folder> = emptyList(),
     /** Free recordings made in the "Registra" screen. */
     val recordings: List<Recording> = emptyList(),
+    /** The original voice was turned back on where version 1.6 had left it off (done once). */
+    val originalVoiceRestored: Boolean = false,
 ) {
     fun song(id: String?): Song? = songs.firstOrNull { it.id == id }
 
@@ -252,8 +254,16 @@ data class Folder(
 
 /** Brings a library saved by an older version up to date. */
 fun Library.migrated(): Library = copy(
-    // Before 1.6 one take was heard instead of the original voice; now voices are layers.
-    songs = songs.map { s -> s.voiceTakeId?.let { s.copy(voices = listOf(it), voiceTakeId = null) } ?: s },
+    // Before 1.6 one take was heard instead of the original voice; now takes go on top of it.
+    songs = songs.map { s ->
+        when {
+            s.voiceTakeId != null -> s.copy(voices = listOf(Song.ORIGINAL_VOICE, s.voiceTakeId), voiceTakeId = null)
+            // Version 1.6 left the original voice off in those songs: turn it back on, once.
+            !originalVoiceRestored && Song.ORIGINAL_VOICE !in s.voices -> s.copy(voices = listOf(Song.ORIGINAL_VOICE) + s.voices)
+            else -> s
+        }
+    },
+    originalVoiceRestored = true,
     recordings = recordings.map { r ->
         r.copy(
             title = r.title.ifEmpty { r.name },
