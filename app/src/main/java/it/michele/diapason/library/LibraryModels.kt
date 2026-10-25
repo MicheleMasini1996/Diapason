@@ -1,5 +1,6 @@
 package it.michele.diapason.library
 
+import it.michele.diapason.audio.recorder.TakeSync
 import kotlinx.serialization.Serializable
 import kotlin.math.pow
 
@@ -12,6 +13,8 @@ data class Library(
     val recordings: List<Recording> = emptyList(),
     /** The original voice was turned back on where version 1.6 had left it off (done once). */
     val originalVoiceRestored: Boolean = false,
+    /** Takes placed with a wrong delay measurement got their headphones' usual delay (done once). */
+    val takeSyncRepaired: Boolean = false,
 ) {
     fun song(id: String?): Song? = songs.firstOrNull { it.id == id }
 
@@ -152,6 +155,12 @@ data class Take(
     val syncOffsetMs: Long = DEFAULT_SYNC_OFFSET_MS,
     /** That delay as measured while recording, before the user's correction (null: not measured). */
     val measuredSyncMs: Long? = null,
+    /**
+     * The delay the take was placed with, before the user's correction: [measuredSyncMs], or the
+     * headphones' usual delay when the measurement was off or missing (see TakeSync); null for
+     * takes from before version 1.8 (then it is [measuredSyncMs]).
+     */
+    val usedSyncMs: Long? = null,
     /** Headphones or speaker the song played through while recording (see AudioOutputs). */
     val output: String = "",
     /** The part that counts, in the take's own time (talking before singing is cut); 0 = whole. */
@@ -271,6 +280,25 @@ fun Library.migrated(): Library = copy(
             date = if (r.date > 0) r.date else r.createdAt,
         )
     },
-)
+).let { if (it.takeSyncRepaired) it else it.withTakeSyncRepaired() }
+
+/**
+ * Before 1.8 a take kept its delay measurement even when it was off (or failed, leaving the
+ * guess for wired headphones), so with Bluetooth headphones it came out of time: such takes get
+ * their headphones' usual delay instead. Takes the user moved by ear are left as they are.
+ */
+private fun Library.withTakeSyncRepaired(): Library {
+    val all = songs.flatMap { it.takes }
+    fun Take.repaired(): Take {
+        if (!withBase || sharedBy.isNotBlank()) return this
+        val usual = TakeSync.usualMs(all, output) ?: return this
+        val measured = measuredSyncMs
+        // Still where it was placed: at the measurement, or at the guess when nothing was measured.
+        val untouched = if (measured != null) syncOffsetMs == measured else syncOffsetMs in Take.DEFAULT_SYNC_OFFSET_MS until Take.DEFAULT_SYNC_OFFSET_MS + 50
+        if (!untouched || TakeSync.trustedMs(measured, usual) != usual || syncOffsetMs == usual) return this
+        return copy(syncOffsetMs = usual, usedSyncMs = usual)
+    }
+    return copy(songs = songs.map { s -> s.copy(takes = s.takes.map { it.repaired() }) }, takeSyncRepaired = true)
+}
 
 fun pitchScale(semitones: Int, cents: Int): Double = 2.0.pow((semitones + cents / 100.0) / 12.0)

@@ -1,6 +1,7 @@
 package it.michele.diapason
 
 import it.michele.diapason.audio.recorder.TakeSync
+import it.michele.diapason.library.Take
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -34,5 +35,31 @@ class TakeSyncTest {
         // The song heard before the microphone even started, or more than 2 s late.
         assertNull(TakeSync.offsetMs(1_000 * ms, listOf(900 * ms)))
         assertNull(TakeSync.offsetMs(1_000 * ms, listOf(3_500 * ms)))
+    }
+
+    private fun take(output: String, measured: Long?, at: Long, sharedBy: String = "") =
+        Take(id = "$at", name = "", fileName = "", createdAt = at, withBase = true, output = output, measuredSyncMs = measured, sharedBy = sharedBy)
+
+    @Test
+    fun theUsualDelayIsTheMedianOfTheseHeadphonesOwnMeasurements() {
+        val buds = "bluetooth:Buds"
+        val takes = listOf(
+            take(buds, 507, 1), take(buds, 474, 2), take(buds, 468, 3), take(buds, 625, 4), take(buds, 202, 5), take(buds, 520, 6),
+            take(buds, null, 7), // not measured
+            take("wired", 120, 8), // other headphones
+            take(buds, 50, 9, sharedBy = "Marco"), // a friend's phone
+        )
+        assertEquals((474L + 507 + 1) / 2, TakeSync.usualMs(takes, buds))
+        assertNull(TakeSync.usualMs(takes, "wired")) // one measurement is not enough
+        assertNull(TakeSync.usualMs(takes, ""))
+    }
+
+    @Test
+    fun aMeasurementFarFromTheUsualDelayIsNotTrusted() {
+        assertEquals(520L, TakeSync.trustedMs(520, 491))
+        assertEquals(491L, TakeSync.trustedMs(89, 491))
+        assertEquals(491L, TakeSync.trustedMs(null, 491))
+        assertEquals(89L, TakeSync.trustedMs(89, null))
+        assertNull(TakeSync.trustedMs(null, null))
     }
 }

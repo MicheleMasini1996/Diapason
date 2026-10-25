@@ -13,8 +13,8 @@ android {
         applicationId = "it.michele.diapason"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.7"
+        versionCode = 9
+        versionName = "1.8"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
@@ -47,6 +47,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // The same key as the release, so either installs over the other and keeps the library.
+            if (diapasonKey.exists()) signingConfig = signingConfigs.getByName("diapason")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

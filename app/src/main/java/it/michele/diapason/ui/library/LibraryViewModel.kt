@@ -581,9 +581,10 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
             }
             val take = repository.library.value.song(song.id)?.takes?.firstOrNull { it.id == takeId } ?: return@launch
             engine.takeChanged(take)
-            // The next takes recorded with the same headphones get the same correction.
-            val measured = take.measuredSyncMs
-            if (measured != null && take.sharedBy.isBlank()) SyncCorrections.set(getApplication<Application>(), take.output, take.syncOffsetMs - measured)
+            // The next takes recorded with the same headphones get the same correction, against
+            // the delay this one was placed with.
+            val placed = take.usedSyncMs ?: take.measuredSyncMs
+            if (placed != null && take.sharedBy.isBlank()) SyncCorrections.set(getApplication<Application>(), take.output, take.syncOffsetMs - placed)
         }
     }
 
