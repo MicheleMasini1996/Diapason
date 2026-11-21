@@ -314,8 +314,9 @@ private fun StringRow(instrument: Instrument, format: NoteFormat, highlighted: I
     }
 }
 
+/** Dialog to change the reference A, shared by the tuner and the piano. */
 @Composable
-private fun ReferenceDialog(current: Double, noteName: String, onChange: (Double) -> Unit, onDismiss: () -> Unit) {
+internal fun ReferenceDialog(current: Double, noteName: String, onChange: (Double) -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.tuner_reference_title, noteName)) },

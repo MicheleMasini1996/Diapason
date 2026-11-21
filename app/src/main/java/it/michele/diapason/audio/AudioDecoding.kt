@@ -1,5 +1,6 @@
 package it.michele.diapason.audio
 
+import android.content.Context
 import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
@@ -29,7 +30,17 @@ suspend fun decodeAudio(file: File, block: (FloatArray, Int, Int, Int) -> Unit) 
             Log.w("AudioDecoding", "Own FLAC reader failed on ${file.name}, trying the phone's decoder", e)
         }
     }
-    decodeWithCodec(file, block)
+    decodeWithCodec(file.name, { it.setDataSource(file.path) }, block)
+}
+
+/**
+ * Like [decodeAudio], for a file packed in the app's assets (stored uncompressed in the APK, as
+ * Android does for ogg and mp3).
+ */
+suspend fun decodeAsset(context: Context, path: String, block: (FloatArray, Int, Int, Int) -> Unit) {
+    context.assets.openFd(path).use { fd ->
+        decodeWithCodec(path, { it.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length) }, block)
+    }
 }
 
 private suspend fun decodeFlac(file: File, block: (FloatArray, Int, Int, Int) -> Unit) = FlacReader(file).use { flac ->
@@ -47,14 +58,18 @@ private suspend fun decodeFlac(file: File, block: (FloatArray, Int, Int, Int) ->
     }
 }
 
-private suspend fun decodeWithCodec(file: File, block: (FloatArray, Int, Int, Int) -> Unit) {
+private suspend fun decodeWithCodec(
+    name: String,
+    setSource: (MediaExtractor) -> Unit,
+    block: (FloatArray, Int, Int, Int) -> Unit,
+) {
     val extractor = MediaExtractor()
     var codec: MediaCodec? = null
     try {
-        extractor.setDataSource(file.path)
+        setSource(extractor)
         val track = (0 until extractor.trackCount).firstOrNull {
             extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
-        } ?: throw IOException("No audio in ${file.name}")
+        } ?: throw IOException("No audio in $name")
         val format = extractor.getTrackFormat(track)
         extractor.selectTrack(track)
         codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!).apply {
@@ -108,7 +123,7 @@ private suspend fun decodeWithCodec(file: File, block: (FloatArray, Int, Int, In
         }
     } catch (e: Exception) {
         if (e is CancellationException || e is IOException) throw e
-        throw IOException("Cannot decode ${file.name}", e)
+        throw IOException("Cannot decode $name", e)
     } finally {
         runCatching { codec?.stop() }
         codec?.release()

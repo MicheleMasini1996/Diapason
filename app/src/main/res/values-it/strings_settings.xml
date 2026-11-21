@@ -45,5 +45,5 @@
     <string name="settings_about">Informazioni</string>
     <string name="settings_version">Diapason %1$s</string>
     <string name="settings_licence">Diapason è software libero con licenza GNU GPL v3: chi riceve l\'app può chiederne il codice sorgente, e può condividerla e modificarla con la stessa licenza.</string>
-    <string name="settings_credits">Rallentamento e tonalità: Rubber Band Library (GPL). Lettura dei formati audio: AndroidX Media3 ed FFmpeg (LGPL). Separazione della voce: ONNX Runtime (MIT) con il modello Kim_Vocal_2 del progetto Ultimate Vocal Remover.</string>
+    <string name="settings_credits">Rallentamento e tonalità: Rubber Band Library (GPL). Lettura dei formati audio: AndroidX Media3 ed FFmpeg (LGPL). Separazione della voce: ONNX Runtime (MIT) con il modello Kim_Vocal_2 del progetto Ultimate Vocal Remover. Pianoforte: Salamander Grand Piano di Alexander Holm (CC BY 3.0).</string>
 </resources>

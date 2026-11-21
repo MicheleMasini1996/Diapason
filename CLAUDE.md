@@ -1,7 +1,7 @@
 # Diapason — notes for Claude
 
 Android app for music practice, in Kotlin with Jetpack Compose: tuner, live graph of the sung
-notes, metronome, song library with a slow-down/transpose player (Rubber Band), high-quality
+notes, piano (recorded grand piano), metronome, song library with a slow-down/transpose player (Rubber Band), high-quality
 recorder, takes sung over a song's base, AI voice/base separation (Kim_Vocal_2 through ONNX
 Runtime, downloaded at first use) and singing scores. UI in English, Italian and French. The
 owner uses it with his band's rehearsal recordings, on his own phone, with his real library.
@@ -19,9 +19,12 @@ and describe the plan before changing anything beyond a trivial fix.
   - `audio/analysis` — `KeyTrack` (key of the base), `Tuning` (the band's A), `SungNotes` (held
     notes), `SingingScorer`, and `SingingCoach`, which works all this out in the background.
   - `audio/separation`, `audio/metronome`, `audio/edit` (cutting files without re-encoding).
+  - `audio/piano` — the Piano tab's sound: `PianoSynth` (many notes from recordings, damper,
+    pedal, limiter), `PianoSamples` (the 30 notes in `assets/piano`, decoded once into the cache
+    folder), `PianoPlayer` (low-latency output).
   - `library` — `LibraryRepository`: one `library.json` plus files under `filesDir/library`
     (audio, takes, recordings, waveforms, analysis caches, documents); sharing packages.
-  - `ui` — screens (tuner, voice, library, metronome, settings) and shared components
+  - `ui` — screens (tuner, voice, piano, library, metronome, settings) and shared components
     (`NoteLanesGraph` draws the notes; `RecordedNotesGraph` adds swipe, pinch and tap).
 - `separation/` — pure Kotlin signal processing for the separation, testable on the PC.
 - `third_party/rubberband/` — Rubber Band Library (GPL). The app is GPL-3.0 (`NOTICE.md`).

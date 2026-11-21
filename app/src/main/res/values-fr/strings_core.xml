@@ -3,6 +3,7 @@
 <resources>
     <string name="tab_tuner">Accordeur</string>
     <string name="tab_voice">Voix</string>
+    <string name="tab_piano">Piano</string>
     <string name="tab_metronome">Métronome</string>
     <string name="tab_library">Bibliothèque</string>
     <string name="common_cancel">Annuler</string>

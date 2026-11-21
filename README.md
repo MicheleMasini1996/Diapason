@@ -1,7 +1,7 @@
 # Diapason
 
-Android app for music practice (UI in English, Italian and French): tuner, sung-note graph, metronome,
-song library with a slow-down/transpose player, high-quality recorder, and AI voice/base
+Android app for music practice (UI in English, Italian and French): tuner, sung-note graph, piano,
+metronome, song library with a slow-down/transpose player, high-quality recorder, and AI voice/base
 separation.
 
 ## Build and install

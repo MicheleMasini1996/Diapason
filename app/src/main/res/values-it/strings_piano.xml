@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Testi del pianoforte. -->
+<resources>
+    <string name="piano_sustain">Pedale</string>
+    <string name="piano_loading">Carico il pianoforte…</string>
+    <string name="piano_load_failed">Non riesco a caricare i suoni del pianoforte.</string>
+    <string name="piano_hint">Tocca i tasti per suonare, anche con più dita insieme. Trascina la striscia in alto per spostarti sulla tastiera.</string>
+    <string name="piano_keys_smaller">Tasti più piccoli</string>
+    <string name="piano_keys_bigger">Tasti più grandi</string>
+    <string name="piano_octave_down">Un\'ottava sotto</string>
+    <string name="piano_octave_up">Un\'ottava sopra</string>
+</resources>

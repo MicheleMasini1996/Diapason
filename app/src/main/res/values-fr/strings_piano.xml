@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Textes du piano. -->
+<resources>
+    <string name="piano_sustain">Pédale</string>
+    <string name="piano_loading">Chargement du piano…</string>
+    <string name="piano_load_failed">Impossible de charger les sons du piano.</string>
+    <string name="piano_hint">Touchez les touches pour jouer, avec autant de doigts que vous voulez. Faites glisser la bande du haut pour vous déplacer sur le clavier.</string>
+    <string name="piano_keys_smaller">Touches plus petites</string>
+    <string name="piano_keys_bigger">Touches plus grandes</string>
+    <string name="piano_octave_down">Une octave plus bas</string>
+    <string name="piano_octave_up">Une octave plus haut</string>
+</resources>

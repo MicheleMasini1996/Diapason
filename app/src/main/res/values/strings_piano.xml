@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts of the piano. -->
+<resources>
+    <string name="piano_sustain">Sustain</string>
+    <string name="piano_loading">Loading the piano…</string>
+    <string name="piano_load_failed">The piano sounds could not be loaded.</string>
+    <string name="piano_hint">Touch the keys to play, with as many fingers as you like. Drag the strip above to move along the keyboard.</string>
+    <string name="piano_keys_smaller">Smaller keys</string>
+    <string name="piano_keys_bigger">Bigger keys</string>
+    <string name="piano_octave_down">One octave down</string>
+    <string name="piano_octave_up">One octave up</string>
+</resources>

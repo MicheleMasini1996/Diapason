@@ -14,12 +14,14 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Piano
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.sp
 import androidx.annotation.StringRes
 import it.michele.diapason.data.AppLanguage
 import androidx.core.content.IntentCompat
@@ -49,6 +52,7 @@ import it.michele.diapason.library.IncomingAudio
 import it.michele.diapason.library.IncomingDocuments
 import it.michele.diapason.ui.library.LibraryScreen
 import it.michele.diapason.ui.metronome.MetronomeScreen
+import it.michele.diapason.ui.piano.PianoScreen
 import it.michele.diapason.ui.settings.SettingsScreen
 import it.michele.diapason.ui.theme.DiapasonTheme
 import it.michele.diapason.ui.tuner.TunerScreen
@@ -58,6 +62,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 enum class Tab(@StringRes val label: Int, val icon: ImageVector) {
     TUNER(R.string.tab_tuner, Icons.Outlined.GraphicEq),
     VOICE(R.string.tab_voice, Icons.Outlined.Mic),
+    PIANO(R.string.tab_piano, Icons.Outlined.Piano),
     METRONOME(R.string.tab_metronome, Icons.Outlined.Timer),
     LIBRARY(R.string.tab_library, Icons.Outlined.LibraryMusic),
 }
@@ -140,7 +145,17 @@ private fun AppRoot() {
                             selected = tab == t,
                             onClick = { tab = t },
                             icon = { Icon(t.icon, contentDescription = null) },
-                            label = { Text(stringResource(t.label), maxLines = 1, style = MaterialTheme.typography.labelSmall) },
+                            label = {
+                                // With five tabs a long name ("Accordatore") may not fit a narrow
+                                // phone: it then gets a little smaller instead of being cut.
+                                val style = MaterialTheme.typography.labelSmall
+                                Text(
+                                    stringResource(t.label),
+                                    maxLines = 1,
+                                    style = style,
+                                    autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = style.fontSize, stepSize = 0.25.sp),
+                                )
+                            },
                             colors = NavigationBarItemDefaults.colors(
                                 indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                             ),
@@ -166,6 +181,7 @@ private fun AppRoot() {
                     when (current) {
                         Tab.TUNER -> TunerScreen(openSettings)
                         Tab.VOICE -> VoiceScreen(openSettings)
+                        Tab.PIANO -> PianoScreen(openSettings)
                         Tab.METRONOME -> MetronomeScreen(openSettings)
                         Tab.LIBRARY -> LibraryScreen(openSettings)
                     }
