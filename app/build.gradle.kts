@@ -35,7 +35,7 @@ android {
 
     // The key every copy of the app is signed with. Updates install over a friend's copy only if
     // signed with the same key, so it is kept outside the repo, with a backup (see README).
-    val diapasonKey = File(System.getProperty("user.home"), "Documents/Diapason-chiave-firma/diapason.keystore")
+    val diapasonKey = File(System.getProperty("user.home"), "Documents/App/Diapason-chiave-firma/diapason.keystore")
     signingConfigs {
         create("diapason") {
             storeFile = diapasonKey

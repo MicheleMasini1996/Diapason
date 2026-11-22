@@ -41,7 +41,7 @@ The app is GPL-3.0 (`LICENSE`); credits and third-party licences are in `NOTICE.
 
 ## Signing and sharing the app
 
-Release builds are signed with `~/Documents/Diapason-chiave-firma/diapason.keystore` (a copy of
+Release builds are signed with `~/Documents/App/Diapason-chiave-firma/diapason.keystore` (a copy of
 the original debug key). Keep a second copy of that file somewhere safe (cloud, USB stick):
 without it, new versions cannot be installed over a friend's copy without uninstalling it, which
 deletes their library. The build falls back to the PC's own debug key if the file is missing.
