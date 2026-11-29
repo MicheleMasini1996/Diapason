@@ -32,9 +32,8 @@ data class PitchReading(
     /** Capture time of the newest sample of the window, in the [System.nanoTime] time base. */
     val timeNanos: Long,
 ) {
-    /** True when there is a pitch, loud enough to pass the noise gate and clear enough to trust. */
-    fun isVoiced(gateDb: Double, minClarity: Double): Boolean =
-        !frequency.isNaN() && levelDb >= gateDb && clarity >= minClarity
+    /** True when there is a pitch clear enough to trust (the loudness is checked by [NoiseGate]). */
+    fun hasClearPitch(minClarity: Double): Boolean = !frequency.isNaN() && clarity >= minClarity
 }
 
 /** The microphone could not be opened (busy, missing permission, or no supported format). */

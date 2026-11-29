@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import it.michele.diapason.audio.mic.MicPitchSource
+import it.michele.diapason.audio.mic.NoiseGate
 import it.michele.diapason.audio.mic.PitchReading
 import it.michele.diapason.audio.mic.PitchStabilizer
 import it.michele.diapason.audio.pitch.NoteMath
@@ -64,6 +65,13 @@ data class TunerUiState(
 /** MIDI number of the reference A (La4). */
 const val MIDI_A4 = 69
 
+/**
+ * Instruments give very periodic signals: demand a high clarity to reject noise. 0.8 and not
+ * higher: a guitar heard by a phone's raw microphone is only 5-15 dB above the room, and at 0.85
+ * the needle followed its strings for a quarter less of their ring (owner's guitar, Nov 2026).
+ */
+const val TUNER_MIN_CLARITY = 0.8
+
 class TunerViewModel(app: Application) : AndroidViewModel(app) {
 
     private val settingsRepository = SettingsRepository.get(app)
@@ -71,6 +79,7 @@ class TunerViewModel(app: Application) : AndroidViewModel(app) {
         settingsRepository.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
 
     private val source = MicPitchSource(app, MicPitchSource.Config.TUNER)
+    private val noiseGate = NoiseGate()
     private val stabilizer = PitchStabilizer(medianSize = 5)
     private val inTuneLatch = InTuneLatch()
     private val tonePlayer = TonePlayer()
@@ -155,7 +164,9 @@ class TunerViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun onReading(reading: PitchReading) {
         val s = settings.value
-        val midi = if (reading.isVoiced(s.micGateDb.toDouble(), MIN_CLARITY)) {
+        // Every reading goes to the gate, which learns the room's noise from those without a note.
+        val loudEnough = noiseGate.passes(reading, s.micMarginDb.toDouble())
+        val midi = if (loudEnough && reading.hasClearPitch(TUNER_MIN_CLARITY)) {
             NoteMath.frequencyToMidi(reading.frequency, s.a4)
         } else {
             Double.NaN
@@ -181,6 +192,7 @@ class TunerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun clearReading() {
+        noiseGate.reset()
         stabilizer.reset()
         inTuneLatch.reset()
         _state.update { it.copy(note = null, alpha = 0f) }
@@ -191,8 +203,6 @@ class TunerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private companion object {
-        /** Instruments give very periodic signals: demand a high clarity to reject noise. */
-        const val MIN_CLARITY = 0.85
         const val REFERENCE_TONE_MS = 2000
         val INSTRUMENT_KEY = stringPreferencesKey("tuner_instrument")
     }

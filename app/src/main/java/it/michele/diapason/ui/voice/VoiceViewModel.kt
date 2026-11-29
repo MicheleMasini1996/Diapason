@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import it.michele.diapason.audio.mic.NoiseGate
 import it.michele.diapason.audio.mic.PitchReading
 import it.michele.diapason.audio.mic.PitchStabilizer
 import it.michele.diapason.audio.pitch.NoteMath
@@ -101,6 +102,7 @@ class VoiceViewModel(app: Application) : AndroidViewModel(app) {
 
     // The recorder owns the microphone: the same sound feeds meters, recordings and this graph.
     private val recorder = RecorderEngine.get(app)
+    private val noiseGate = NoiseGate()
     private val stabilizer = PitchStabilizer(medianSize = 5, confirmReadings = 3)
     private val tonePlayer = TonePlayer()
     private var listenJob: Job? = null
@@ -118,6 +120,7 @@ class VoiceViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startListening() {
         listenJob?.cancel()
+        noiseGate.reset()
         stabilizer.reset()
         _state.update { it.copy(note = null) }
         recorder.startMonitoring()
@@ -146,7 +149,9 @@ class VoiceViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun onReading(reading: PitchReading) {
         val s = settings.value
-        val midi = if (reading.isVoiced(s.micGateDb.toDouble(), MIN_CLARITY)) {
+        // Every reading goes to the gate, which learns the room's noise from those without a note.
+        val loudEnough = noiseGate.passes(reading, s.micMarginDb.toDouble())
+        val midi = if (loudEnough && reading.hasClearPitch(MIN_CLARITY)) {
             NoteMath.frequencyToMidi(reading.frequency, s.a4)
         } else {
             Double.NaN

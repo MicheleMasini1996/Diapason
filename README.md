@@ -25,6 +25,9 @@ kept small on purpose (`gradle.properties`): run one heavy job at a time on this
   compares with the Python reference (needs `model.onnx` and reference clips in `<dir>`).
 - `./gradlew :app:testDebugUnitTest --tests '*TuningFilesTest' --rerun -PtuningTestDir=<dir> -i` —
   prints the measured tuning of real recordings (mono float32 files named `name@44100.f32`).
+- `./gradlew :app:testDebugUnitTest --tests '*MicFilesTest' --rerun -PmicTestDir=<dir> -i` —
+  plays raw microphone recordings (`name@48000.f32`) through the tuner and prints the notes the
+  needle would show, with their times.
 - Device tests: install `app-debug.apk` and `app-debug-androidTest.apk`, then
   `adb shell am instrument -w -e class it.michele.diapason.<Test> it.michele.diapason.test/androidx.test.runner.AndroidJUnitRunner`.
   Do not use `connectedAndroidTest`: it uninstalls the app and wipes the library.

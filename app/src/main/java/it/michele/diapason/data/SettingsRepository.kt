@@ -27,8 +27,11 @@ data class AppSettings(
     val tunerToleranceCents: Int = 3,
     /** Voice: within this many cents a sung note counts as in tune. */
     val voiceToleranceCents: Int = 15,
-    /** Microphone noise gate in dBFS: quieter sounds are ignored. */
-    val micGateDb: Int = -55,
+    /**
+     * Microphone sensitivity: a sound counts only when it is this many dB louder than the room's
+     * background noise (see NoiseGate). Lower = more sensitive.
+     */
+    val micMarginDb: Int = 6,
     /** Player: R3 high-quality time-stretch engine (true) or R2 lighter engine (false). */
     val highQualityStretch: Boolean = true,
     /** Player: keep the voice timbre when transposing. */
@@ -57,7 +60,7 @@ class SettingsRepository private constructor(private val context: Context) {
             p[A4] = new.a4
             p[TUNER_TOL] = new.tunerToleranceCents
             p[VOICE_TOL] = new.voiceToleranceCents
-            p[MIC_GATE] = new.micGateDb
+            p[MIC_MARGIN] = new.micMarginDb
             p[HQ_STRETCH] = new.highQualityStretch
             p[FORMANTS] = new.preserveFormants
             p[SCREEN_ON] = new.keepScreenOn
@@ -82,7 +85,7 @@ class SettingsRepository private constructor(private val context: Context) {
             a4 = p[A4] ?: d.a4,
             tunerToleranceCents = p[TUNER_TOL] ?: d.tunerToleranceCents,
             voiceToleranceCents = (p[VOICE_TOL] ?: d.voiceToleranceCents).coerceAtLeast(MIN_VOICE_TOLERANCE),
-            micGateDb = p[MIC_GATE] ?: d.micGateDb,
+            micMarginDb = p[MIC_MARGIN] ?: d.micMarginDb,
             highQualityStretch = p[HQ_STRETCH] ?: d.highQualityStretch,
             preserveFormants = p[FORMANTS] ?: d.preserveFormants,
             keepScreenOn = p[SCREEN_ON] ?: d.keepScreenOn,
@@ -102,7 +105,8 @@ class SettingsRepository private constructor(private val context: Context) {
         private val A4 = doublePreferencesKey("a4")
         private val TUNER_TOL = intPreferencesKey("tuner_tolerance")
         private val VOICE_TOL = intPreferencesKey("voice_tolerance")
-        private val MIC_GATE = intPreferencesKey("mic_gate_db")
+        // A new key: the old "mic_gate_db" was a fixed level in dBFS, a different meaning.
+        private val MIC_MARGIN = intPreferencesKey("mic_margin_db")
         private val HQ_STRETCH = booleanPreferencesKey("hq_stretch")
         private val FORMANTS = booleanPreferencesKey("preserve_formants")
         private val SCREEN_ON = booleanPreferencesKey("keep_screen_on")

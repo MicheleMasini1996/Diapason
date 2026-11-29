@@ -134,16 +134,17 @@ fun SettingsScreen(onBack: () -> Unit) {
                     label = stringResource(R.string.settings_sensitivity),
                     valueText = stringResource(
                         when {
-                            settings.micGateDb <= -62 -> R.string.settings_sensitivity_high
-                            settings.micGateDb <= -48 -> R.string.settings_sensitivity_medium
+                            settings.micMarginDb <= 3 -> R.string.settings_sensitivity_high
+                            settings.micMarginDb <= 9 -> R.string.settings_sensitivity_medium
                             else -> R.string.settings_sensitivity_low
                         },
                     ),
-                    // The slider goes up with sensitivity, which means a lower noise gate.
-                    value = (-settings.micGateDb).toFloat(),
-                    range = 35f..75f,
-                    steps = 7,
-                ) { v -> update { it.copy(micGateDb = -v.roundToInt()) } }
+                    // The slider goes up with sensitivity, which means a smaller margin above the
+                    // room noise: 18, 15 … 0 dB.
+                    value = (-settings.micMarginDb).toFloat(),
+                    range = -18f..0f,
+                    steps = 5,
+                ) { v -> update { it.copy(micMarginDb = -v.roundToInt()) } }
                 Hint(stringResource(R.string.settings_sensitivity_hint))
             }
 
