@@ -26,10 +26,10 @@ object TakeLevel {
         val gain: Float get() = 10.0.pow(gainDb / 20).toFloat()
     }
 
-    /** Measures mono [samples] at [rate] and the gain they need. */
-    fun measure(samples: FloatArray, rate: Int): Level {
+    /** Measures the first [size] mono [samples] at [rate] and the gain they need. */
+    fun measure(samples: FloatArray, rate: Int, size: Int = samples.size): Level {
         val window = (rate * WINDOW_SECONDS).toInt().coerceAtLeast(1)
-        val count = samples.size / window
+        val count = size / window
         val rms = DoubleArray(count)
         val peaks = DoubleArray(count)
         for (w in 0 until count) {

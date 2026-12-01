@@ -19,28 +19,34 @@ import kotlin.math.roundToLong
  */
 object TakeVoiceLoader {
 
-    suspend fun load(take: Take, file: File, songRate: Int): TakeVoice = withContext(Dispatchers.Default) {
+    /**
+     * [songRate] is the rate of the song in the player, or null when it is not known yet: then
+     * the take's own rate is used, and the mixer converts (see [VoiceMixAudioProcessor]).
+     */
+    suspend fun load(take: Take, file: File, songRate: Int?): TakeVoice = withContext(Dispatchers.Default) {
         var rate = 0
-        val mono = FloatBuilder()
+        var mono: FloatBuilder? = null
         decodeAudio(file) { samples, frames, channels, sampleRate ->
             rate = sampleRate
+            // Sized from the take's length: a whole-song take (several minutes) does not grow
+            // and get copied as it is read, which needed about three times its memory.
+            val m = mono ?: FloatBuilder(((take.durationMs + 1_000) * sampleRate / 1000).toInt()).also { mono = it }
             for (f in 0 until frames) {
                 var sum = 0f
                 for (c in 0 until channels) sum += samples[f * channels + c]
-                mono.add(sum / channels)
+                m.add(sum / channels)
             }
         }
-        var data = mono.toArray()
+        var data = mono ?: FloatBuilder(0)
         val pitch = pitchScale(take.semitones, take.cents)
-        if (take.speed != 1.0 || pitch != 1.0) data = toSongTime(data, rate, take.speed, 1.0 / pitch)
+        if (take.speed != 1.0 || pitch != 1.0) data = toSongTime(data.toArray(), rate, take.speed, 1.0 / pitch)
         // Recorded raw, a take is often far quieter than the song: bring it up (the file stays as it is).
-        val level = TakeLevel.measure(data, rate)
+        val level = TakeLevel.measure(data.array, rate, data.size)
         Log.i(TAG, "Take ${take.id}: singing ${level.singingDb.roundToInt()} dB, peaks ${level.peakDb.roundToInt()} dB, played +${level.gainDb.roundToInt()} dB")
         val gain = level.gain
-        placed(
-            take,
-            TakeVoice(take.id, ShortArray(data.size) { (TakeLevel.limit(data[it] * gain) * 32767f).roundToInt().coerceIn(-32768, 32767).toShort() }, rate, songRate, 0),
-        )
+        val floats = data.array
+        val shorts = ShortArray(data.size) { (TakeLevel.limit(floats[it] * gain) * 32767f).roundToInt().coerceIn(-32768, 32767).toShort() }
+        placed(take, TakeVoice(take.id, shorts, rate, songRate ?: rate, 0))
     }
 
     private const val TAG = "TakeLevel"
@@ -69,9 +75,9 @@ object TakeVoiceLoader {
         ((take.songPositionMs - take.syncOffsetMs * take.speed) * songRate / 1000).roundToLong()
 
     /** Changes the length by [timeRatio] and the pitch by [pitchScale], with Rubber Band. */
-    private fun toSongTime(input: FloatArray, rate: Int, timeRatio: Double, pitchScale: Double): FloatArray {
+    private fun toSongTime(input: FloatArray, rate: Int, timeRatio: Double, pitchScale: Double): FloatBuilder {
         val handle = RubberBandNative.create(rate, 1, true, true, timeRatio, pitchScale)
-        val out = FloatBuilder()
+        val out = FloatBuilder((input.size * timeRatio).toInt() + 4096)
         val chunk = 4096
         val inBuffer = ByteBuffer.allocateDirect(chunk * 2).order(ByteOrder.nativeOrder())
         val outBuffer = ByteBuffer.allocateDirect(chunk * 2).order(ByteOrder.nativeOrder())
@@ -99,19 +105,23 @@ object TakeVoiceLoader {
         } finally {
             RubberBandNative.destroy(handle)
         }
-        return out.toArray()
+        return out
     }
 }
 
-/** A growing list of floats without boxing. */
-private class FloatBuilder {
-    private var data = FloatArray(1 shl 16)
-    private var size = 0
+/** A growing list of floats without boxing, starting with room for [capacity]. */
+private class FloatBuilder(capacity: Int) {
+    /** The floats so far, in the first [size] places (the rest is spare room). */
+    var array = FloatArray(capacity.coerceAtLeast(1 shl 12))
+        private set
+    var size = 0
+        private set
 
     fun add(v: Float) {
-        if (size == data.size) data = data.copyOf(size * 2)
-        data[size++] = v
+        // A quarter more when the estimate was short: doubling a whole song needs too much memory.
+        if (size == array.size) array = array.copyOf(size + size / 4 + 4096)
+        array[size++] = v
     }
 
-    fun toArray(): FloatArray = data.copyOf(size)
+    fun toArray(): FloatArray = array.copyOf(size)
 }

@@ -45,6 +45,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 
@@ -309,6 +311,8 @@ class PlayerEngine private constructor(context: Context) {
     private val takeVoices = LinkedHashMap<String, TakeVoice>()
     /** Takes being prepared, by id. */
     private val loading = HashMap<String, Job>()
+    /** Lets one take be prepared at a time (see [loadTakeVoice]). */
+    private val preparing = Mutex()
     /** Takes asked for ahead (the guide of the next recording): kept ready too. */
     private var preparedIds: Set<String> = emptySet()
     /** While recording with guide voices: the user's own mix, to put back and to save. */
@@ -428,22 +432,27 @@ class PlayerEngine private constructor(context: Context) {
         // Started only once listed, so that its end always finds itself in the list.
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                // The take is converted to the song's sample rate: wait until the song is loaded.
+                // The take is placed at the song's sample rate, if the player knows it by then.
+                // Not giving up without it: the mixer converts any rate (giving up left the take silent).
                 val rate = withTimeoutOrNull(5_000) {
                     while (player.audioFormat == null) delay(50)
                     player.audioFormat!!.sampleRate
-                } ?: return@launch
-                takeVoices[take.id] = TakeVoiceLoader.load(take, library.takeFile(take), rate)
+                }
+                // A whole-song take holds tens of MB while it is prepared: one at a time, so that
+                // two of them never need that memory together (that crashed the app).
+                val voice = preparing.withLock { TakeVoiceLoader.load(take, library.takeFile(take), rate) }
+                takeVoices[take.id] = voice
                 trimCache()
                 applyMix()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Cannot prepare take ${take.id}", e)
-                if (take.id in _state.value.voices) {
-                    _state.update { it.copy(voices = it.voices - take.id, error = appContext.getString(R.string.error_take_unreadable)) }
-                    applyMix()
-                }
+                takeFailed(take, R.string.error_take_unreadable)
+            } catch (e: OutOfMemoryError) {
+                // Said, instead of the app closing.
+                Log.w(TAG, "No memory for take ${take.id}", e)
+                takeFailed(take, R.string.error_take_memory)
             } finally {
                 loading.remove(take.id)
                 showLoading()
@@ -452,6 +461,13 @@ class PlayerEngine private constructor(context: Context) {
         loading[take.id] = job
         showLoading()
         job.start()
+    }
+
+    /** A take that cannot be heard goes off, with a message saying why (never silent while it looks on). */
+    private fun takeFailed(take: Take, message: Int) {
+        if (take.id !in _state.value.voices) return
+        _state.update { it.copy(voices = it.voices - take.id, error = appContext.getString(message)) }
+        applyMix()
     }
 
     /** "Preparing" shows while a take that should be heard is not ready yet. */

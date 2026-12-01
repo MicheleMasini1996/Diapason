@@ -63,13 +63,20 @@ class VoiceMixAudioProcessor(private val clock: StreamClock) : BaseAudioProcesso
         val out = replaceOutputBuffer(frames * outChannels * 2)
         val v = voiceGain
         val b = baseGain
-        val layers = takes.filter { it.voice.songRate == sampleRate }.toTypedArray()
+        val layers = takes.toTypedArray()
+        // A take prepared for another rate (e.g. while the previous song was still in the player)
+        // is heard all the same: its song frames are converted. Leaving it out made it silent for good.
+        val ratios = DoubleArray(layers.size) { layers[it].voice.songRate.toDouble() / sampleRate }
         // Voices added on top can pass full scale together: soften those peaks instead of clipping.
         val soft = layers.isNotEmpty()
         var p = inputBuffer.position()
         for (i in 0 until frames) {
             var sung = 0f
-            for (layer in layers) sung += layer.voice.sampleAt(nextFrame + i) * layer.gain
+            for (k in layers.indices) {
+                val frame = nextFrame + i
+                val r = ratios[k]
+                sung += (if (r == 1.0) layers[k].voice.sampleAt(frame) else layers[k].voice.sampleAt(frame * r)) * layers[k].gain
+            }
             if (stems) {
                 out.putShort(mix(inputBuffer.getShort(p) * b + inputBuffer.getShort(p + 4) * v + sung, soft))
                 out.putShort(mix(inputBuffer.getShort(p + 2) * b + inputBuffer.getShort(p + 6) * v + sung, soft))
@@ -114,7 +121,10 @@ class TakeVoice(
 ) {
     private val step = takeRate.toDouble() / songRate
 
-    fun sampleAt(songFrame: Long): Float {
+    fun sampleAt(songFrame: Long): Float = sampleAt(songFrame.toDouble())
+
+    /** The take's sample at a song frame that may fall between two (a song at another rate). */
+    fun sampleAt(songFrame: Double): Float {
         val pos = (songFrame - startFrame) * step
         if (pos < from || pos >= to - 1) return 0f
         var g = 0
