@@ -450,6 +450,9 @@ class SharePackages(context: Context, private val library: LibraryRepository) {
             library.updateSong(songId) { it.copy(takes = it.takes + take) }
             takes++
         }
+        // The song's own singer tracks (e.g. a band's studio vocals): marked, and the original
+        // voice, which holds them all, goes off.
+        if (takes > 0) library.updateSong(songId) { it.withSongSingersFound() }
         // Loops not there yet, and the friend's notes below one's own.
         library.updateSong(songId) { s ->
             val newLoops = pack.loops.filter { l -> s.loops.none { abs(it.startMs - l.startMs) < 100 && abs(it.endMs - l.endMs) < 100 } }

@@ -1,6 +1,7 @@
 package it.michele.diapason.library
 
 import kotlinx.serialization.Serializable
+import kotlin.math.abs
 import kotlin.math.pow
 
 /** Everything the user organises: songs and folders. Saved as one JSON file. */
@@ -12,6 +13,8 @@ data class Library(
     val recordings: List<Recording> = emptyList(),
     /** The original voice was turned back on where version 1.6 had left it off (done once). */
     val originalVoiceRestored: Boolean = false,
+    /** Takes made as the song's own singer tracks were marked as such (done once, see [Take.looksLikeSongTrack]). */
+    val songSingersFound: Boolean = false,
     /** Takes that version 1.8 placed with their headphones' usual delay are back to their own (done once). */
     val takeSyncRestored: Boolean = false,
 ) {
@@ -189,6 +192,16 @@ data class Take(
      */
     val songSinger: Boolean = false,
 ) : Cuttable {
+    /**
+     * True when the take was made to line up with the song exactly, as a track of its own (e.g.
+     * a singer's studio vocals): it starts at the song's start, lasts as long, and has no
+     * measured delay. A take sung on a phone always has a delay and starts where the user was.
+     */
+    fun looksLikeSongTrack(songDurationMs: Long): Boolean =
+        withBase && songPositionMs == 0L && syncOffsetMs == 0L && measuredSyncMs == null &&
+            speed == 1.0 && semitones == 0 && cents == 0 &&
+            songDurationMs > 0 && abs(durationMs - songDurationMs) <= 1_000
+
     /** "Presa 1", or "Presa 1 · Marco" for a friend's take. */
     val label: String get() = if (sharedBy.isBlank()) name else "$name · $sharedBy"
 
@@ -298,6 +311,7 @@ fun Library.migrated(): Library = copy(
         )
     },
 ).let { if (it.takeSyncRestored) it else it.withTakeSyncRestored() }
+    .let { if (it.songSingersFound) it else it.withSongSingersFound() }
 
 /**
  * Version 1.8 placed takes whose delay measurement looked off with their headphones' usual
@@ -312,6 +326,23 @@ private fun Library.withTakeSyncRestored(): Library {
         return copy(syncOffsetMs = measuredSyncMs ?: Take.DEFAULT_SYNC_OFFSET_MS, usedSyncMs = null)
     }
     return copy(songs = songs.map { s -> s.copy(takes = s.takes.map { it.restored() }) }, takeSyncRestored = true)
+}
+
+/**
+ * Takes made as the song's own singer tracks (shared before they could be marked) become singers
+ * of the song; where one of them is heard, the original voice, which holds them all, goes off.
+ */
+private fun Library.withSongSingersFound(): Library = copy(
+    songs = songs.map { it.withSongSingersFound() },
+    songSingersFound = true,
+)
+
+/** Marks the takes that look like the song's own singer tracks, and turns the original voice off where one is heard. */
+fun Song.withSongSingersFound(): Song {
+    if (takes.none { !it.songSinger && it.looksLikeSongTrack(durationMs) }) return this
+    val marked = takes.map { if (it.looksLikeSongTrack(durationMs)) it.copy(songSinger = true) else it }
+    val singerHeard = marked.any { it.songSinger && it.id in voices }
+    return copy(takes = marked, voices = if (singerHeard) voices - Song.ORIGINAL_VOICE else voices)
 }
 
 fun pitchScale(semitones: Int, cents: Int): Double = 2.0.pow((semitones + cents / 100.0) / 12.0)
