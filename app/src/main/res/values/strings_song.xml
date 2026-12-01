@@ -116,7 +116,10 @@
     <string name="voice_original">Original</string>
     <string name="voice_too_many">Up to %1$d takes at once: turn one off first.</string>
     <string name="voice_balance">Each voice</string>
-    <string name="voice_focus">Score and notes: %1$s</string>
+    <string name="voice_focus">Score and notes: %1$s · tap a name to change</string>
+    <string name="take_song_singer">Singer of the song</string>
+    <string name="voice_singers_hint">The Original voice holds all the singers together: it goes off when a singer comes on, and they go off when it comes on.</string>
+    <string name="voice_singer_tip">Still hearing that singer? The Original voice holds all of them. If the take is one of the song\'s singers, tick \"Singer of the song\" in its ⋮ menu.</string>
     <string name="voice_preparing">Preparing the take…</string>
     <string name="score_working">Working out the score…</string>
     <string name="score_too_little">Too little singing to give a score.</string>

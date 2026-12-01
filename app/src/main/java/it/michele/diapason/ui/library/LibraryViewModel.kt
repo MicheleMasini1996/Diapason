@@ -574,6 +574,14 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
         }
     }
 
+    /** Marks a take as one of the song's own singers (or not): see [Take.songSinger]. */
+    fun setTakeSinger(song: Song, takeId: String, singer: Boolean) {
+        viewModelScope.launch {
+            repository.updateSong(song.id) { s -> s.copy(takes = s.takes.map { if (it.id == takeId) it.copy(songSinger = singer) else it }) }
+            repository.library.value.song(song.id)?.let(engine::singerChanged)
+        }
+    }
+
     fun adjustTakeSync(song: Song, takeId: String, deltaMs: Long) {
         viewModelScope.launch {
             repository.updateSong(song.id) { s ->

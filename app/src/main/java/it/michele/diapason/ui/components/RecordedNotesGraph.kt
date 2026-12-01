@@ -66,13 +66,18 @@ fun RecordedNotesGraph(
     colorOf: ((seconds: Double, midi: Float) -> Color)? = null,
     /** Notes of the key at a moment (12 flags from C), tinted in the lanes. */
     scale: ((seconds: Double) -> BooleanArray?)? = null,
+    /** Other voices heard at the same time, drawn grey behind [curve]; the view then fits them all. */
+    others: List<PitchCurve> = emptyList(),
 ) {
     val scope = rememberCoroutineScope()
     var windowSeconds by rememberSaveable { mutableFloatStateOf(DEFAULT_WINDOW) }
     val browsing = remember { Browsing(transport) }
     browsing.transport = transport
     var marked by remember(curve) { mutableStateOf<SungNote?>(null) }
-    val fit = remember(curve) { ViewFit(curve) }
+    // With other voices (e.g. a man and a woman, an octave apart) the lanes fit them all, so
+    // both stay in view; else they follow the voice in focus.
+    val fitAll = others.isNotEmpty()
+    val fit = remember(curve, others) { ViewFit(if (fitAll) AllCurves(listOf(curve) + others) else curve) }
     // One tick per display frame: the graph follows the sound.
     val frame = remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {
@@ -90,10 +95,10 @@ fun RecordedNotesGraph(
         // With much time in view, the lanes fit all the notes shown; else they follow the singing.
         centerHint = {
             val p = position()
-            if (windowSeconds <= FIT_FROM) curve.medianAround(p) else fit.range(windowAround(p))?.let { (low, high) -> (low + high) / 2 }
+            if (windowSeconds <= FIT_FROM && !fitAll) curve.medianAround(p) else fit.range(windowAround(p))?.let { (low, high) -> (low + high) / 2 }
         },
         span = {
-            if (windowSeconds <= FIT_FROM) SPAN else fit.range(windowAround(position()))?.let { (low, high) -> (high - low + 3f).coerceIn(SPAN, MAX_SPAN) } ?: SPAN
+            if (windowSeconds <= FIT_FROM && !fitAll) SPAN else fit.range(windowAround(position()))?.let { (low, high) -> (high - low + 3f).coerceIn(SPAN, MAX_SPAN) } ?: SPAN
         },
         playhead = position,
         format = format,
@@ -101,6 +106,7 @@ fun RecordedNotesGraph(
         colorOf = colorOf,
         scale = scale?.let { notesAt -> { notesAt(position()) } },
         marked = { marked },
+        others = others,
         modifier = modifier.pointerInput(curve) {
             val labelW = 48.dp.toPx()
             awaitEachGesture {
@@ -227,6 +233,13 @@ private class Browsing(var transport: NotesTransport) {
         position = null
         if (wasPlaying) transport.play()
         wasPlaying = false
+    }
+}
+
+/** Several voices as one curve, only to find the range of notes they cover (not in time order). */
+private class AllCurves(private val curves: List<PitchCurve>) : PitchCurve {
+    override fun points(startSec: Double, endSec: Double, point: (Double, Float) -> Unit) {
+        for (c in curves) c.points(startSec, endSec, point)
     }
 }
 

@@ -117,7 +117,10 @@
     <string name="voice_original">Originale</string>
     <string name="voice_too_many">Al massimo %1$d prese insieme: spegnine una prima.</string>
     <string name="voice_balance">Ogni voce</string>
-    <string name="voice_focus">Voto e note: %1$s</string>
+    <string name="voice_focus">Voto e note: %1$s · tocca un nome per cambiare</string>
+    <string name="take_song_singer">Cantante del brano</string>
+    <string name="voice_singers_hint">La voce Originale contiene tutti i cantanti insieme: si spegne quando accendi un cantante, e loro si spengono quando accendi lei.</string>
+    <string name="voice_singer_tip">Senti ancora quel cantante? La voce Originale li contiene tutti. Se la presa è uno dei cantanti del brano, spunta \"Cantante del brano\" nel suo menu ⋮.</string>
     <string name="voice_preparing">Preparo la presa…</string>
     <string name="score_working">Calcolo il voto…</string>
     <string name="score_too_little">Troppo poco canto per dare un voto.</string>

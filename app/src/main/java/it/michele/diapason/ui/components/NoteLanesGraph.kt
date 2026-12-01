@@ -125,6 +125,8 @@ fun NoteLanesGraph(
     span: () -> Float = { SPAN },
     /** A held note to point out, with its name and how far off it is (e.g. the one tapped). */
     marked: (() -> SungNote?)? = null,
+    /** Other voices heard at the same time (e.g. a second singer), drawn thin and grey behind [curve]. */
+    others: List<PitchCurve> = emptyList(),
 ) {
     val measurer = rememberTextMeasurer(cacheSize = 64)
     val camera = remember { GraphCamera() }
@@ -185,6 +187,33 @@ fun NoteLanesGraph(
             val layout = measurer.measure(if (strong) "${label.name}${label.octave}" else label.name, if (strong) labelStyleStrong else labelStyle)
             val ty = y(m.toFloat()) - layout.size.height / 2f
             if (ty > -layout.size.height && ty < h) drawText(layout, topLeft = Offset(4.dp.toPx(), ty))
+        }
+
+        // The other voices first, so the one in focus stays on top and keeps its colours.
+        val otherStroke = 2.5f.dp.toPx()
+        val otherColor = Palette.TextDim.copy(alpha = 0.7f)
+        for (other in others) {
+            var ox = Float.NaN
+            var oy = Float.NaN
+            var om = Float.NaN
+            other.points(start, range.endInclusive) { t, midi ->
+                if (midi.isNaN()) {
+                    om = Float.NaN
+                    return@points
+                }
+                val px = x(t)
+                val py = y(midi)
+                val joined = !om.isNaN() && abs(midi - om) < 1.5f
+                if (joined && px - ox < 1f) return@points
+                if (joined) {
+                    drawLine(otherColor, Offset(ox, oy), Offset(px, py), strokeWidth = otherStroke, cap = StrokeCap.Round)
+                } else {
+                    drawCircle(otherColor, radius = otherStroke / 2, center = Offset(px, py))
+                }
+                ox = px
+                oy = py
+                om = midi
+            }
         }
 
         var prevX = Float.NaN

@@ -96,6 +96,15 @@ internal fun VoiceChoices(vm: LibraryViewModel, song: Song, player: PlayerUiStat
         }
     }
     if (full) Hint(stringResource(R.string.voice_too_many, PlayerEngine.MAX_TAKES_HEARD))
+    val original = song.stemsFileName != null
+    when {
+        // Why the original voice went off when a singer came on.
+        original && takes.any { it.songSinger } -> Hint(stringResource(R.string.voice_singers_hint))
+        // A take muted over the original voice: if it is one of the song's singers, they are still
+        // heard in the original. Said at that moment only, so it does not bother everyone else.
+        original && Song.ORIGINAL_VOICE in player.voices &&
+            player.voiceTakeIds.any { player.balanceOf(it) == 0f } -> Hint(stringResource(R.string.voice_singer_tip))
+    }
     if (player.voiceLoading) Busy(stringResource(R.string.voice_preparing))
 }
 

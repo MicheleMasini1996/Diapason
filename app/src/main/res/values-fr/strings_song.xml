@@ -119,7 +119,10 @@
     <string name="voice_original">Originale</string>
     <string name="voice_too_many">%1$d prises au plus en même temps : coupez-en une d\'abord.</string>
     <string name="voice_balance">Chaque voix</string>
-    <string name="voice_focus">Note et notes chantées : %1$s</string>
+    <string name="voice_focus">Note et notes chantées : %1$s · touchez un nom pour changer</string>
+    <string name="take_song_singer">Chanteur du morceau</string>
+    <string name="voice_singers_hint">La voix Originale contient tous les chanteurs ensemble : elle se coupe quand un chanteur est activé, et eux se coupent quand elle est activée.</string>
+    <string name="voice_singer_tip">Vous entendez encore ce chanteur ? La voix Originale les contient tous. Si la prise est l\'un des chanteurs du morceau, cochez « Chanteur du morceau » dans son menu ⋮.</string>
     <string name="voice_preparing">Préparation de la prise…</string>
     <string name="score_working">Calcul de la note…</string>
     <string name="score_too_little">Trop peu de chant pour donner une note.</string>

@@ -42,6 +42,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -71,6 +72,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -440,12 +442,17 @@ private fun SeparationCard(vm: LibraryViewModel, song: Song, player: PlayerUiSta
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    // A tap on a name shows that voice's score and notes (highlighted).
+                    val focus = player.focusVoice
                     voiceOrder(song).filter { it in player.heardVoices }.forEach { voice ->
-                        StemSlider(voiceName(song, voice), player.balanceOf(voice), labelWidth = 96.dp) { vm.engine.setVoiceBalance(voice, it) }
+                        StemSlider(
+                            voiceName(song, voice), player.balanceOf(voice), labelWidth = 96.dp,
+                            highlighted = voice == focus, onLabelClick = { vm.engine.focusOn(voice) },
+                        ) { vm.engine.setVoiceBalance(voice, it) }
                     }
-                    player.focusVoice?.let { focus ->
+                    focus?.let {
                         Text(
-                            stringResource(R.string.voice_focus, voiceName(song, focus)),
+                            stringResource(R.string.voice_focus, voiceName(song, it)),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -552,6 +559,15 @@ private fun VoiceNotes(vm: LibraryViewModel, song: Song, player: PlayerUiState) 
         value = VoiceNotesState.Reading
         value = VoiceNotesState.Ready(if (take != null) vm.takeTrack(take) else vm.voiceNotes(song))
     }
+    // The other voices heard (e.g. the second singer): drawn grey behind, to see the two parts together.
+    val otherIds = player.heardVoices.filter { it != focus && player.balanceOf(it) > 0f }
+    val otherTracks by produceState(emptyList<Pair<Take?, PitchTrack>>(), otherIds, song.stemsFileName) {
+        value = otherIds.mapNotNull { id ->
+            val t = song.takes.firstOrNull { it.id == id }
+            val track = if (t != null) vm.takeTrack(t) else vm.voiceNotes(song)
+            track?.let { t to it }
+        }
+    }
     // The key of the base, once worked out: its A is the reference, notes outside it turn red,
     // its notes are tinted.
     val (key, measuring) = rememberSongKey(vm, song)
@@ -581,6 +597,9 @@ private fun VoiceNotes(vm: LibraryViewModel, song: Song, player: PlayerUiState) 
             val curve: PitchCurve = remember(track, take, reference.a4, shift) {
                 if (take != null) TakeCurve(track, take, reference.a4, shift.toDouble()) else TrackCurve(track, reference.a4, shift.toDouble())
             }
+            val others: List<PitchCurve> = remember(otherTracks, reference.a4, shift) {
+                otherTracks.map { (t, tr) -> if (t != null) TakeCurve(tr, t, reference.a4, shift.toDouble()) else TrackCurve(tr, reference.a4, shift.toDouble()) }
+            }
             // Song time: at any speed the playhead stays on the note being sung.
             val transport = remember(song.id, take?.id) { songTransport(vm, song) }
             val k = key
@@ -592,6 +611,7 @@ private fun VoiceNotes(vm: LibraryViewModel, song: Song, player: PlayerUiState) 
                 tolerance = settings.voiceToleranceCents,
                 colorOf = k?.let { keyColors(it, shift, settings.voiceToleranceCents) },
                 scale = k?.let { { seconds -> keyScale(it, seconds, shift) } },
+                others = others,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(240.dp)
@@ -602,9 +622,25 @@ private fun VoiceNotes(vm: LibraryViewModel, song: Song, player: PlayerUiState) 
 }
 
 @Composable
-private fun StemSlider(label: String, value: Float, labelWidth: Dp = 56.dp, onChange: (Float) -> Unit) {
+private fun StemSlider(
+    label: String,
+    value: Float,
+    labelWidth: Dp = 56.dp,
+    highlighted: Boolean = false,
+    onLabelClick: (() -> Unit)? = null,
+    onChange: (Float) -> Unit,
+) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(labelWidth))
+        Text(
+            label,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = if (highlighted) MaterialTheme.colorScheme.primary else Color.Unspecified,
+            fontWeight = if (highlighted) FontWeight.Bold else null,
+            modifier = Modifier
+                .width(labelWidth)
+                .then(if (onLabelClick != null) Modifier.clickable(onClick = onLabelClick) else Modifier),
+        )
         Slider(value = value, onValueChange = onChange, modifier = Modifier.weight(1f))
         Text(stringResource(R.string.player_percent, (value * 100).roundToInt()), modifier = Modifier.width(48.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
     }
@@ -973,6 +1009,14 @@ private fun TakeRow(
                             text = { Text(stringResource(R.string.cut_menu)) },
                             onClick = { menu = false; onTrim() },
                         )
+                        // Only a take heard over the song can stand in for one of its singers.
+                        if (take.withBase) {
+                            DropdownMenuItem(
+                                leadingIcon = { Checkbox(checked = take.songSinger, onCheckedChange = null) },
+                                text = { Text(stringResource(R.string.take_song_singer)) },
+                                onClick = { menu = false; vm.setTakeSinger(song, take.id, !take.songSinger) },
+                            )
+                        }
                         DropdownMenuItem(
                             leadingIcon = { Icon(Icons.Outlined.Share, null) },
                             text = { Text(stringResource(R.string.song_share)) },

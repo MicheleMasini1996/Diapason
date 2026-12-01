@@ -119,6 +119,16 @@ data class Song(
 ) : Cuttable {
     val pitchScale: Double get() = pitchScale(semitones, cents)
 
+    /**
+     * The voices that go off when [voice] comes on: the original voice holds all the song's
+     * singers ([Take.songSinger]), so it is never heard together with one of them.
+     */
+    fun voicesExcludedBy(voice: String): Set<String> = when {
+        voice == ORIGINAL_VOICE -> takes.filter { it.songSinger }.map { it.id }.toSet()
+        takes.any { it.id == voice && it.songSinger } -> setOf(ORIGINAL_VOICE)
+        else -> emptySet()
+    }
+
     companion object {
         /** The separated voice of the song itself, among [voices]. */
         const val ORIGINAL_VOICE = "original"
@@ -172,6 +182,12 @@ data class Take(
     val score: SingingScore? = null,
     /** Who sang it, when it came from a friend (empty = the user). */
     val sharedBy: String = "",
+    /**
+     * One of the song's own singers on a track of their own (e.g. the band's studio vocals), not
+     * someone singing over the song. The original voice holds all the singers together, so it
+     * is never heard with one of these: muting a singer would leave them in the original.
+     */
+    val songSinger: Boolean = false,
 ) : Cuttable {
     /** "Presa 1", or "Presa 1 · Marco" for a friend's take. */
     val label: String get() = if (sharedBy.isBlank()) name else "$name · $sharedBy"

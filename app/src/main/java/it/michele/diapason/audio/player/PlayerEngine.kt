@@ -101,8 +101,11 @@ data class PlayerUiState(
     /** The voices really heard: the original one is a voice of its own only in a separated song. */
     val heardVoices: List<String> get() = if (hasStems) voices else voiceTakeIds
 
-    /** The voice the score and the notes graph follow: the last one turned on. */
-    val focusVoice: String? get() = heardVoices.lastOrNull()
+    /**
+     * The voice the score and the notes graph follow: the last one turned on or chosen, among
+     * those really heard (a voice at 0 % is skipped, its notes would not match the sound).
+     */
+    val focusVoice: String? get() = heardVoices.lastOrNull { balanceOf(it) > 0f } ?: heardVoices.lastOrNull()
 
     fun balanceOf(voice: String): Float = voiceBalance[voice] ?: 1f
 }
@@ -247,7 +250,10 @@ class PlayerEngine private constructor(context: Context) {
             hasStems = stems != null,
             voiceVolume = song.voiceVolume,
             baseVolume = song.baseVolume,
-            voices = song.voices.filter { id -> id == Song.ORIGINAL_VOICE || song.takes.any { it.id == id && it.withBase } },
+            voices = song.voices.filter { id -> id == Song.ORIGINAL_VOICE || song.takes.any { it.id == id && it.withBase } }.let { heard ->
+                // A singer heard (e.g. marked as one while the song was closed): not the original voice too.
+                if (heard.any { id -> song.takes.any { it.id == id && it.songSinger } }) heard - Song.ORIGINAL_VOICE else heard
+            },
             voiceBalance = song.voiceBalance,
             trimStartMs = song.trimStartMs,
             trimEndMs = song.trimEndMs,
@@ -324,7 +330,9 @@ class PlayerEngine private constructor(context: Context) {
                 _state.update { it.copy(error = appContext.getString(R.string.voice_too_many, MAX_TAKES_HEARD)) }
                 return false
             }
-            _state.update { it.copy(voices = it.voices - voice + voice) }
+            // The original voice holds all the song's singers: never heard together with one of them.
+            val drop = song.voicesExcludedBy(voice)
+            _state.update { it.copy(voices = it.voices - drop - voice + voice) }
             take?.let(::loadTakeVoice)
         } else {
             _state.update { it.copy(voices = it.voices - voice) }
@@ -333,6 +341,26 @@ class PlayerEngine private constructor(context: Context) {
         applyMix()
         persistSongSettings()
         return true
+    }
+
+    /**
+     * A take was marked as one of the song's singers (or not any more): if it is heard, the
+     * original voice goes off, since it holds that singer too.
+     */
+    fun singerChanged(song: Song) {
+        if (_state.value.songId != song.id) return
+        val singers = song.takes.filter { it.songSinger }.map { it.id }
+        if (singers.none { it in _state.value.voices }) return
+        _state.update { it.copy(voices = it.voices - Song.ORIGINAL_VOICE) }
+        applyMix()
+        persistSongSettings()
+    }
+
+    /** Makes [voice] (already heard) the one the score and the notes graph follow. */
+    fun focusOn(voice: String) {
+        if (voice !in _state.value.voices) return
+        _state.update { it.copy(voices = it.voices - voice + voice) }
+        persistSongSettings()
     }
 
     /** Sets [voice]'s own volume (0..1), to balance it against the other voices. */
