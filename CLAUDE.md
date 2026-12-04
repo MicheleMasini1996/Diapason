@@ -52,6 +52,8 @@ export JAVA_HOME=~/Android/jdk ANDROID_HOME=~/Android/sdk
 - When checking the UI: navigate and look (`adb exec-out screencap -p`, `adb shell input`); do
   not save, delete or send anything in the library without asking.
 - Leave a release build installed at the end.
+- The phone's Download folder always holds the APK of the latest version, and nothing older
+  (see "Releasing a version" below, steps 3 and 4 — never skip them).
 
 ## Releasing a version (when a change is finished)
 
@@ -62,12 +64,15 @@ Diapason APK in the Download folder (steps 3 and 4). Never skip them.
    only update over a higher code.
 2. Build for every phone (arm64 and armv7, no `-Pabi`): `./gradlew :app:assembleRelease`.
 3. Install it on the phone: `adb install -r app/build/outputs/apk/release/app-release.apk`.
-4. Put it in the phone's Download folder as `Diapason-<version>.apk`, replacing the old one:
+4. Put it in the phone's Download folder as `Diapason-<version>.apk` (e.g. `Diapason-2.5.apk`),
+   replacing the old one:
    ```bash
-   adb push app/build/outputs/apk/release/app-release.apk /sdcard/Download/Diapason-1.5.apk
-   adb shell rm /sdcard/Download/Diapason-1.4.apk
+   adb push app/build/outputs/apk/release/app-release.apk /sdcard/Download/Diapason-2.5.apk
+   adb shell rm /sdcard/Download/Diapason-2.4.apk
    ```
-5. Commit on `master` (title: what changed, then `; version 1.x`; body: one bullet per change,
+   Then check the Download folder holds exactly one Diapason APK, and that it is the new one:
+   `adb shell ls /sdcard/Download | grep -i diapason`. Never leave an older one behind.
+5. Commit on `master` (title: what changed, then `; version 2.x`; body: one bullet per change,
    in plain words) and push to `origin`.
 
 ## Conventions
