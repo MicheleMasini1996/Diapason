@@ -29,6 +29,7 @@
     <string name="sep_error_download_code">Échec du téléchargement (code %1$d).</string>
     <string name="sep_error_download">Échec du téléchargement : vérifiez votre connexion.</string>
     <string name="sep_error_generic">La séparation a échoué.</string>
+    <string name="sep_error_time_limit">Android a arrêté la séparation : il ne permet que 6 heures par jour de ce travail en arrière-plan. Réessayez.</string>
     <string name="sep_step_download">Téléchargement du modèle (67 Mo)… %1$d %%</string>
     <string name="sep_step_decode">Préparation du morceau… %1$d %%</string>
     <string name="sep_step_separate">Séparation… %1$d %%</string>

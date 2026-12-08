@@ -55,14 +55,20 @@ class SeparationManager private constructor(context: Context) {
 
     private var job: Job? = null
 
+    /** Why the separation was stopped, when Android stopped it rather than the user. */
+    @Volatile private var cancelReason: String? = null
+
     fun start(song: Song) {
         if (job?.isActive == true) return
+        cancelReason = null
         _state.value = SeparationState(songId = song.id, step = SeparationStep.Decoding(0f))
         SeparationService.start(appContext)
         job = scope.launch { run(song) }
     }
 
-    fun cancel() {
+    /** Stops the separation. [reason], if given, is shown on the song screen afterwards. */
+    fun cancel(reason: String? = null) {
+        cancelReason = reason
         job?.cancel()
     }
 
@@ -114,9 +120,10 @@ class SeparationManager private constructor(context: Context) {
                 library.updateSong(song.id) { it.copy(stemsFileName = output.name) }
                 Log.i(TAG, "Separated ${song.title} in ${(SystemClock.elapsedRealtime() - started) / 1000} s ($threads threads)")
             }
-            _state.value = SeparationState()
+            // Not finished: cancelled while separating (the separator stops without an exception).
+            _state.value = if (finished) SeparationState() else stopped(song.id)
         } catch (e: CancellationException) {
-            _state.value = SeparationState()
+            _state.value = stopped(song.id)
             throw e
         } catch (e: Throwable) {
             Log.e(TAG, "Separation failed", e)
@@ -132,6 +139,9 @@ class SeparationManager private constructor(context: Context) {
     private fun set(songId: String, step: SeparationStep) {
         _state.value = SeparationState(songId = songId, step = step)
     }
+
+    /** State after a cancel: nothing to say if the user asked for it, else the reason. */
+    private fun stopped(songId: String) = SeparationState(error = cancelReason?.let { songId to it })
 
     companion object {
         private const val TAG = "Separation"

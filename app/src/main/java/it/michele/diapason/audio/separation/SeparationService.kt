@@ -56,7 +56,15 @@ class SeparationService : Service() {
         } else {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
         }
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, build(manager.state.value), type)
+        val notification = build(manager.state.value)
+        if (Build.VERSION.SDK_INT >= 29) {
+            // Not ServiceCompat.startForeground: androidx.core 1.17 keeps only the types it knows (up
+            // to Android 14), so "media processing" (Android 15) became "none", and Android refused
+            // to start the service: the app crashed at every separation.
+            startForeground(NOTIFICATION_ID, notification, type)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
         if (manager.state.value.step == null) {
             stopSelf()
             return START_NOT_STICKY
@@ -80,6 +88,17 @@ class SeparationService : Service() {
             }
         }
         return START_NOT_STICKY
+    }
+
+    /**
+     * Android 15+ lets "media processing" run at most 6 hours a day. When the time is over it calls
+     * this, and crashes the app if the service has not stopped a few seconds later: stop at once,
+     * and tell the user why on the song screen.
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        manager.cancel(reason = getString(R.string.sep_error_time_limit))
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     override fun onDestroy() {

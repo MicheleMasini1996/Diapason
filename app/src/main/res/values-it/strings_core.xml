@@ -29,6 +29,7 @@
     <string name="sep_error_download_code">Download non riuscito (codice %1$d).</string>
     <string name="sep_error_download">Download non riuscito: controlla la connessione.</string>
     <string name="sep_error_generic">La separazione non è riuscita.</string>
+    <string name="sep_error_time_limit">Android ha fermato la separazione: permette solo 6 ore al giorno di questo lavoro in background. Riprova.</string>
     <string name="sep_step_download">Scarico il modello (67 MB)… %1$d%%</string>
     <string name="sep_step_decode">Preparo il brano… %1$d%%</string>
     <string name="sep_step_separate">Separo… %1$d%%</string>
