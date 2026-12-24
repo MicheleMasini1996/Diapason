@@ -123,6 +123,12 @@ data class Song(
     val pitchScale: Double get() = pitchScale(semitones, cents)
 
     /**
+     * When the user last did something with the song: played it or added it. A song just imported
+     * was never played, but it is the one the user is looking for.
+     */
+    val lastUsedAt: Long get() = maxOf(lastPlayedAt, addedAt)
+
+    /**
      * The voices that go off when [voice] comes on: the original voice holds all the song's
      * singers ([Take.songSinger]), so it is never heard together with one of them.
      */
@@ -137,6 +143,10 @@ data class Song(
         const val ORIGINAL_VOICE = "original"
     }
 }
+
+/** The songs played or added last come first (see [Song.lastUsedAt]). */
+fun List<Song>.recentFirst(): List<Song> =
+    sortedWith(compareByDescending<Song> { it.lastUsedAt }.thenByDescending { it.addedAt })
 
 /** A named section to repeat, e.g. "Ritornello". */
 @Serializable

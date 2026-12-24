@@ -286,7 +286,7 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
     fun suggestions(query: String, limit: Int = 4): List<TitleSuggestion> {
         val lib = repository.library.value
         val current = lib.song(songPlayer.state.value.songId)
-        val songs = lib.songs.map { maxOf(it.lastPlayedAt, it.addedAt) to TitleSuggestion(cleanTitle(it.title), it.artist) }
+        val songs = lib.songs.map { it.lastUsedAt to TitleSuggestion(cleanTitle(it.title), it.artist) }
         val earlier = lib.recordings.filter { it.title.isNotBlank() }.map { it.createdAt to TitleSuggestion(it.title, it.artist) }
         val all = listOfNotNull(current?.let { TitleSuggestion(cleanTitle(it.title), it.artist) }) +
             (songs + earlier).sortedByDescending { it.first }.map { it.second }

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -336,6 +337,18 @@ private fun SongsSection(vm: LibraryViewModel, onAdd: () -> Unit, onDialog: (Lib
     val sort by vm.sortOrder.collectAsStateWithLifecycle()
     val selection by vm.selection.collectAsStateWithLifecycle()
     val player by vm.engine.state.collectAsStateWithLifecycle()
+    val justImported by vm.justImported.collectAsStateWithLifecycle()
+    val listState = rememberLazyListState()
+
+    // Songs just imported go to the top, but the list would stay on the song it showed before,
+    // with the new ones hidden above it.
+    LaunchedEffect(justImported, groups) {
+        val id = justImported ?: return@LaunchedEffect
+        // The list can be one step behind the import.
+        if (groups.none { g -> g.versions.any { it.id == id } }) return@LaunchedEffect
+        if (sort != SortOrder.TITLE) listState.scrollToItem(0)
+        vm.consumeJustImported()
+    }
 
     Column(Modifier.fillMaxSize()) {
         if (library.songs.isNotEmpty()) {
@@ -377,7 +390,7 @@ private fun SongsSection(vm: LibraryViewModel, onAdd: () -> Unit, onDialog: (Lib
                     .fillMaxWidth()
                     .padding(32.dp),
             )
-            else -> LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+            else -> LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
                 groups.forEach { group ->
                     val single = group.versions.singleOrNull()
                     if (single != null) {

@@ -21,6 +21,7 @@ import it.michele.diapason.library.LibraryCutter
 import it.michele.diapason.library.LibraryRepository
 import it.michele.diapason.library.Folder
 import it.michele.diapason.library.day
+import it.michele.diapason.library.recentFirst
 import it.michele.diapason.library.versionsOf
 import it.michele.diapason.library.TrimRange
 import it.michele.diapason.library.removedParts
@@ -122,6 +123,10 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
     private val _import = MutableStateFlow<ImportProgress?>(null)
     val importProgress: StateFlow<ImportProgress?> = _import.asStateFlow()
 
+    private val _justImported = MutableStateFlow<String?>(null)
+    /** The last song of an import that just ended, until the list has brought it into view. */
+    val justImported: StateFlow<String?> = _justImported.asStateFlow()
+
     private val _message = MutableStateFlow<LibraryMessage?>(null)
     val message: StateFlow<LibraryMessage?> = _message.asStateFlow()
 
@@ -148,7 +153,7 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
             if (SongFilter.TAKES in f) songs = songs.filter { it.takes.isNotEmpty() }
             if (SongFilter.STEMS in f) songs = songs.filter { it.stemsFileName != null }
             when (sort) {
-                SortOrder.RECENT -> songs.sortedWith(compareByDescending<Song> { it.lastPlayedAt }.thenByDescending { it.addedAt })
+                SortOrder.RECENT -> songs.recentFirst()
                 SortOrder.ADDED -> songs.sortedByDescending { it.addedAt }
                 SortOrder.TITLE -> songs.sortedWith { a, b -> collator.compare(a.title, b.title) }
             }
@@ -210,6 +215,10 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
 
     fun setSort(order: SortOrder) {
         saved[KEY_SORT] = order
+    }
+
+    fun consumeJustImported() {
+        _justImported.value = null
     }
 
     fun consumeMessage() {
@@ -451,6 +460,7 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
                 }
             }
             _import.value = null
+            _justImported.value = last?.id
             when {
                 failed > 0 -> _message.value = LibraryMessage(
                     if (failed == uris.size) text(R.string.library_msg_read_failed) else plural(R.plurals.library_files_not_imported, failed),
