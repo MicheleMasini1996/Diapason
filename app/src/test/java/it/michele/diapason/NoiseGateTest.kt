@@ -42,6 +42,29 @@ class NoiseGateTest {
     }
 
     @Test
+    fun theSameStringPlayedAgainAndAgainKeepsPassing() {
+        val gate = NoiseGate()
+        repeat(50) { gate.passes(noise(-80.0), 6.0) }
+        // 30 s of tuning, a pluck every 1.5 s: the pick's stroke is loud and has no clear note.
+        repeat(20) { pluck ->
+            repeat(3) { gate.passes(noise(-60.0), 6.0) }
+            repeat(67) { i -> assertTrue("pluck $pluck, reading $i", gate.passes(note(-59.0 - 0.1 * i), 6.0)) }
+        }
+        assertEquals(-80.0, gate.noiseDb, 0.01)
+    }
+
+    @Test
+    fun aClearNoteCorrectsARoomLearnedWrong() {
+        val gate = NoiseGate()
+        // 7 s of strummed chords: loud, with no single clear note, they pass for the room.
+        repeat(7 * 47) { gate.passes(noise(-62.0), 6.0) }
+        assertFalse(gate.passes(note(-60.0), 6.0))
+        // One string right after, with no quiet moment in between: it passes within a second.
+        repeat(47) { gate.passes(note(-60.0), 6.0) }
+        assertTrue(gate.passes(note(-60.0), 6.0))
+    }
+
+    @Test
     fun aLouderRoomRaisesTheGateAfterTheWindow() {
         val gate = NoiseGate()
         repeat(50) { gate.passes(noise(-80.0), 6.0) }

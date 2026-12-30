@@ -1,5 +1,8 @@
 package it.michele.diapason.audio.mic
 
+import kotlin.math.log10
+import kotlin.math.min
+
 /**
  * Decides whether a reading is loud enough to be a note by comparing it with the room's own
  * background noise, not with a fixed level.
@@ -7,9 +10,12 @@ package it.michele.diapason.audio.mic
  * Phones differ a lot in microphone gain. The raw microphone of a Pixel 11 hears a guitar string
  * at -58..-78 dBFS in a room at -80, so the old fixed gate of -55 dBFS heard nothing at all.
  *
- * The room noise is learned only from readings without a clear note (else a long held note would
- * teach the gate that it is noise): it is a low percentile of their levels over the last
- * [windowNanos], and it stays as it is while every reading is a note.
+ * The room noise is a low percentile, over the last [windowNanos], of how loud the room can be
+ * according to each reading (see [roomIn]). A clear note repeats what was already known, so a
+ * long held note is not taken for noise, and neither are the strokes of the pick while the same
+ * string is played again and again: they have no clear note, but the notes outnumber them. (When
+ * notes were not counted, those strokes were all that was left after 5 s: the gate took them for
+ * the room and refused the string.)
  *
  * Pure Kotlin and not thread-safe: use it from one coroutine.
  */
@@ -18,6 +24,9 @@ class NoiseGate(
     private val percentile: Double = 0.1,
     /** Readings below this clarity count as background noise. */
     private val noiseClarity: Double = 0.7,
+    /** A reading this clear is surely a note, whatever was learned about the room. */
+    private val sureClarity: Double = 0.9,
+    /** Readings kept: more than [windowNanos] of the Voice screen, the fastest one (94 per second). */
     capacity: Int = 512,
 ) {
     private val levels = DoubleArray(capacity)
@@ -32,9 +41,22 @@ class NoiseGate(
 
     /** Feeds one reading and tells whether it is at least [marginDb] louder than the room noise. */
     fun passes(reading: PitchReading, marginDb: Double): Boolean {
-        if (reading.frequency.isNaN() || reading.clarity < noiseClarity) learn(reading.levelDb, reading.timeNanos)
+        val room = roomIn(reading, marginDb)
+        if (!room.isNaN()) learn(room, reading.timeNanos)
         // Until the room has been heard, only the clarity decides.
         return noiseDb.isNaN() || reading.levelDb >= noiseDb + marginDb
+    }
+
+    /** How loud the room can be, judging from one reading (NaN: it does not tell). */
+    private fun roomIn(reading: PitchReading, marginDb: Double): Double = when {
+        // No clear note: what is heard is the room.
+        reading.frequency.isNaN() || reading.clarity < noiseClarity -> reading.levelDb
+        // An accepted note covers the room, which stays as it was known.
+        noiseDb.isNaN() || reading.levelDb >= noiseDb + marginDb -> noiseDb
+        // A sure note would be refused: the room was learned wrong (e.g. from strummed chords). It
+        // cannot be louder than what is left of the sound without the note.
+        reading.clarity >= sureClarity -> min(noiseDb, reading.levelDb + 10 * log10((1 - reading.clarity).coerceAtLeast(0.001)))
+        else -> Double.NaN
     }
 
     /** Forgets the room (a new listening session may be somewhere else). */
