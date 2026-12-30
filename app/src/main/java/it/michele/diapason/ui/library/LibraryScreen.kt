@@ -28,16 +28,19 @@ import it.michele.diapason.audio.recorder.TakeState
 import it.michele.diapason.library.IncomingAudio
 import it.michele.diapason.library.IncomingDocuments
 import it.michele.diapason.library.SongRequests
+import it.michele.diapason.ui.voice.RecordingPlayerPage
+import it.michele.diapason.ui.voice.RecordingsViewModel
 import kotlinx.coroutines.delay
 
 /** The library: its lists, the page of a folder and the page of a song, one over the other. */
 @Composable
 fun LibraryScreen(onOpenSettings: () -> Unit) {
     val vm: LibraryViewModel = viewModel()
+    val recordings: RecordingsViewModel = viewModel()
     val openSongId by vm.openSongId.collectAsStateWithLifecycle()
     val folderId by vm.folderId.collectAsStateWithLifecycle()
     val library by vm.library.collectAsStateWithLifecycle()
-    val message by vm.message.collectAsStateWithLifecycle()
+    val openRecordingId by vm.openRecordingId.collectAsStateWithLifecycle()
     var dialog by remember { mutableStateOf<LibraryDialog?>(null) }
 
     // Files shared from other apps are imported as soon as the library is visible.
@@ -76,12 +79,13 @@ fun LibraryScreen(onOpenSettings: () -> Unit) {
     }
 
     val openSong = library.song(openSongId)
+    val openRecording = library.recordings.firstOrNull { it.id == openRecordingId }
     val openFolder = library.folders.firstOrNull { it.id == folderId }
     val openDocumentId by vm.openDocumentId.collectAsStateWithLifecycle()
     val openDocument = openSong?.let { library.documentsFor(it) }?.firstOrNull { it.id == openDocumentId }
     // What a song's page was showing, to find it the same after reading its lyrics.
     val songPages = rememberSaveableStateHolder()
-    val notice: @Composable () -> Unit = { message?.let { MessageBar(vm, it) { d -> dialog = d } } }
+    val notice: @Composable () -> Unit = { MessageBar(vm, recordings, onPutInFolder = { dialog = LibraryDialog.PutInFolders(it) }) }
     Box(Modifier.fillMaxSize()) {
         when {
             openSong != null && openDocument != null -> DocumentViewer(
@@ -102,24 +106,39 @@ fun LibraryScreen(onOpenSettings: () -> Unit) {
                     SongScreen(vm, openSong, onBack = back, onFolders = { dialog = LibraryDialog.SongFolders(openSong) }, notice = notice)
                 }
             }
+            openRecording != null -> {
+                val back = {
+                    recordings.stopPlayback()
+                    vm.openRecording(null)
+                }
+                BackHandler(onBack = back)
+                RecordingPlayerPage(recordings, openRecording.id, onBack = back)
+            }
             openFolder != null -> {
                 BackHandler { vm.openFolder(null) }
                 FolderPage(vm, openFolder) { dialog = it }
             }
-            else -> LibraryHome(vm, onOpenSettings) { dialog = it }
+            else -> LibraryHome(vm, recordings, onOpenSettings) { dialog = it }
         }
         // On a song's page it goes above the player, not over it.
         if (openSong == null || openDocument != null) Box(Modifier.align(Alignment.BottomCenter)) { notice() }
     }
-    LibraryDialogs(vm, dialog) { dialog = it }
+    LibraryDialogs(vm, recordings, dialog) { dialog = it }
 }
 
-/** Something that was just done, for a few seconds, with what can be done about it. */
+/**
+ * Something that was just done with a song or a recording, for a few seconds, with what can be done
+ * about it. Songs just imported wait for a page with [onPutInFolder].
+ */
 @Composable
-private fun MessageBar(vm: LibraryViewModel, message: LibraryMessage, onDialog: (LibraryDialog) -> Unit) {
+internal fun MessageBar(vm: LibraryViewModel, recordings: RecordingsViewModel, onPutInFolder: ((List<String>) -> Unit)? = null) {
+    val ofSongs by vm.message.collectAsStateWithLifecycle()
+    val ofRecordings by recordings.message.collectAsStateWithLifecycle()
+    val message = ofSongs?.takeIf { it.putInFolder.isEmpty() || onPutInFolder != null } ?: ofRecordings?.let { LibraryMessage(it) } ?: return
+    val consume = { if (message === ofSongs) vm.consumeMessage() else recordings.consumeMessage() }
     LaunchedEffect(message) {
         delay(if (message.putInFolder.isNotEmpty() || message.undo != null) 6_000 else 3_500)
-        vm.consumeMessage()
+        consume()
     }
     Snackbar(
         modifier = Modifier.padding(16.dp),
@@ -127,8 +146,8 @@ private fun MessageBar(vm: LibraryViewModel, message: LibraryMessage, onDialog: 
             message.putInFolder.isNotEmpty() -> {
                 {
                     TextButton(onClick = {
-                        onDialog(LibraryDialog.PutInFolders(message.putInFolder))
-                        vm.consumeMessage()
+                        onPutInFolder?.invoke(message.putInFolder)
+                        consume()
                     }) { Text(stringResource(R.string.library_put_in_folder)) }
                 }
             }
@@ -136,7 +155,7 @@ private fun MessageBar(vm: LibraryViewModel, message: LibraryMessage, onDialog: 
                 {
                     TextButton(onClick = {
                         message.undo.invoke()
-                        vm.consumeMessage()
+                        consume()
                     }) { Text(stringResource(R.string.library_undo)) }
                 }
             }

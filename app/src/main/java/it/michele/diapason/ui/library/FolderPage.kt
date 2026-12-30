@@ -6,7 +6,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,15 +24,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.DragHandle
-import androidx.compose.material.icons.outlined.FileOpen
+import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,6 +57,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.michele.diapason.R
 import it.michele.diapason.library.Folder
 import it.michele.diapason.library.Library
+import it.michele.diapason.ui.components.ActionSheet
+import it.michele.diapason.ui.components.SheetAction
 import it.michele.diapason.ui.components.formatDay
 
 /**
@@ -70,6 +71,7 @@ internal fun FolderPage(vm: LibraryViewModel, folder: Folder, onDialog: (Library
     val player by vm.engine.state.collectAsStateWithLifecycle()
     val selection by vm.selection.collectAsStateWithLifecycle()
     val entries = remember(library, folder) { library.entriesOf(folder) }
+    var adding by remember { mutableStateOf(false) }
     // While this page is open, imported files go straight into the folder.
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.import(it) }
 
@@ -95,17 +97,13 @@ internal fun FolderPage(vm: LibraryViewModel, folder: Folder, onDialog: (Library
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-            FilledTonalButton(onClick = { onDialog(LibraryDialog.AddSongs(folder)) }) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+            FilledTonalButton(onClick = { adding = true }) {
                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.library_add_songs))
+                Text(stringResource(R.string.library_add))
             }
-            OutlinedButton(onClick = { picker.launch(AUDIO_TYPES) }) {
-                Icon(Icons.Outlined.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.folder_from_phone))
-            }
+            if (entries.size > 1) HintText(stringResource(R.string.folder_drag_hint), Modifier.padding(start = 12.dp))
         }
 
         if (entries.isEmpty()) {
@@ -116,10 +114,23 @@ internal fun FolderPage(vm: LibraryViewModel, folder: Folder, onDialog: (Library
                 modifier = Modifier.weight(1f).padding(24.dp),
             )
         } else {
-            if (entries.size > 1) HintText(stringResource(R.string.folder_drag_hint), Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
             ReorderableSongs(vm, library, folder, entries, onDialog, Modifier.weight(1f))
         }
         if (selection.isEmpty()) BottomPlayer(vm)
+    }
+    if (adding) {
+        ActionSheet(
+            title = stringResource(R.string.folder_add_to, folder.name),
+            actions = listOf(
+                SheetAction(Icons.Outlined.LibraryMusic, stringResource(R.string.folder_add_own), hint = stringResource(R.string.folder_add_own_hint)) {
+                    onDialog(LibraryDialog.AddSongs(folder))
+                },
+                SheetAction(Icons.Outlined.Smartphone, stringResource(R.string.folder_add_files), hint = stringResource(R.string.folder_add_files_hint)) {
+                    picker.launch(AUDIO_TYPES)
+                },
+            ),
+            onDismiss = { adding = false },
+        )
     }
 }
 

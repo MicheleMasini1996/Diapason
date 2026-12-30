@@ -64,6 +64,7 @@ import java.util.Locale
 enum class LibrarySection(@StringRes val label: Int) {
     SONGS(R.string.library_section_songs),
     FOLDERS(R.string.library_section_folders),
+    RECORDINGS(R.string.library_section_recordings),
 }
 
 /** Where a list was left: its first row in view, and how much of it had gone by. */
@@ -109,6 +110,8 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
     val openTakeId: StateFlow<String?> = saved.getStateFlow(KEY_TAKE, null)
     /** The folder whose page is open. */
     val folderId: StateFlow<String?> = saved.getStateFlow(KEY_FOLDER, null)
+    /** The recording of the Voice tab whose page is open here. */
+    val openRecordingId: StateFlow<String?> = saved.getStateFlow(KEY_RECORDING, null)
     val section: StateFlow<LibrarySection> = saved.getStateFlow(KEY_SECTION, LibrarySection.SONGS)
     val sortOrder: StateFlow<SortOrder> = saved.getStateFlow(KEY_SORT, SortOrder.RECENT)
 
@@ -174,6 +177,12 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
     fun openFolder(id: String?) {
         saved[KEY_FOLDER] = id
         clearSelection()
+    }
+
+    fun openRecording(id: String?) {
+        // As when another song is opened: a take being sung ends here, and is kept.
+        if (id != null && takes.state.value.isRecording) takes.stopRecording()
+        saved[KEY_RECORDING] = id
     }
 
     fun setSort(order: SortOrder) {
@@ -851,6 +860,7 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
         const val KEY_TAKE = "open_take"
         const val KEY_DOCUMENT = "open_document"
         const val KEY_FOLDER = "folder"
+        const val KEY_RECORDING = "recording"
         const val KEY_SORT = "sort"
         const val KEY_SECTION = "section"
     }

@@ -69,11 +69,6 @@ fun Context.shareAudioFiles(files: List<File>, title: String) {
     startActivity(Intent.createChooser(send, getString(R.string.common_share_chooser, title)))
 }
 
-/** Opens Android's share sheet for one audio file, sent as [title], without its [removed] parts. */
-suspend fun Context.shareAudioFile(file: File, title: String, removed: List<TrimRange> = emptyList(), durationMs: Long = 0) {
-    shareAudioFiles(prepareAudio(this, listOf(OutgoingAudio(file, title, removed, durationMs))), title)
-}
-
 private fun mimeOf(file: File) = when (file.extension.lowercase()) {
     "flac" -> "audio/flac"
     "m4a" -> "audio/mp4"

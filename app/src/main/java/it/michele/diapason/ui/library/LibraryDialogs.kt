@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.CallSplit
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Mic
@@ -45,9 +46,14 @@ import it.michele.diapason.library.versionIndex
 import it.michele.diapason.ui.components.ActionSheet
 import it.michele.diapason.ui.components.ConfirmDialog
 import it.michele.diapason.ui.components.MultiChoiceDialog
+import it.michele.diapason.ui.components.SendFiles
+import it.michele.diapason.ui.components.SendSheet
 import it.michele.diapason.ui.components.SheetAction
 import it.michele.diapason.ui.components.TextInputDialog
 import it.michele.diapason.ui.components.shareAudioFiles
+import it.michele.diapason.ui.voice.RecordingDialog
+import it.michele.diapason.ui.voice.RecordingDialogs
+import it.michele.diapason.ui.voice.RecordingsViewModel
 
 /** What is open over the lists of the library: a menu, a choice, a question. */
 internal sealed interface LibraryDialog {
@@ -57,9 +63,12 @@ internal sealed interface LibraryDialog {
     data class OfSong(val song: Song, val dialog: SongDialog, val folder: Folder? = null) : LibraryDialog
     data class SongFolders(val song: Song) : LibraryDialog
 
-    /** About the songs selected: all the files of their versions. */
-    data class Send(val files: List<Song>) : LibraryDialog
-    data class SendToFriend(val files: List<Song>) : LibraryDialog
+    /** About a recording of the Voice tab, the same as there. */
+    data class OfRecording(val dialog: RecordingDialog) : LibraryDialog
+
+    /** About the songs selected, or all those of a [folder]: the files of all their versions. */
+    data class Send(val files: List<Song>, val folder: Folder? = null) : LibraryDialog
+    data class SendToFriend(val files: List<Song>, val folder: Folder? = null) : LibraryDialog
     data class PutInFolders(val songIds: List<String>) : LibraryDialog
     data class NewFolderFor(val songIds: List<String>) : LibraryDialog
     data class Delete(val files: List<Song>) : LibraryDialog
@@ -72,7 +81,7 @@ internal sealed interface LibraryDialog {
 }
 
 @Composable
-internal fun LibraryDialogs(vm: LibraryViewModel, dialog: LibraryDialog?, setDialog: (LibraryDialog?) -> Unit) {
+internal fun LibraryDialogs(vm: LibraryViewModel, recordings: RecordingsViewModel, dialog: LibraryDialog?, setDialog: (LibraryDialog?) -> Unit) {
     val library by vm.library.collectAsStateWithLifecycle()
     val close = { setDialog(null) }
     when (dialog) {
@@ -91,6 +100,7 @@ internal fun LibraryDialogs(vm: LibraryViewModel, dialog: LibraryDialog?, setDia
                 setDialog = { next -> setDialog(next?.let { dialog.copy(dialog = it) }) },
             )
         }
+        is LibraryDialog.OfRecording -> RecordingDialogs(recordings, dialog.dialog) { next -> setDialog(next?.let(LibraryDialog::OfRecording)) }
         is LibraryDialog.SongFolders -> MultiChoiceDialog(
             title = stringResource(R.string.library_song_folders_title, library.titleOf(dialog.song)),
             items = library.folders,
@@ -102,10 +112,21 @@ internal fun LibraryDialogs(vm: LibraryViewModel, dialog: LibraryDialog?, setDia
             onDismiss = close,
             onConfirm = { chosen -> vm.setSongFolders(dialog.song, chosen.map { it.id }.toSet()); close() },
         )
-        is LibraryDialog.Send -> SendSongsSheet(vm, library, dialog.files, onFriend = { setDialog(LibraryDialog.SendToFriend(dialog.files)) }, onDismiss = close)
+        is LibraryDialog.Send -> SendSongsSheet(
+            vm = vm,
+            library = library,
+            files = dialog.files,
+            folder = dialog.folder,
+            onFriend = { setDialog(LibraryDialog.SendToFriend(dialog.files, dialog.folder)) },
+            onDismiss = close,
+        )
         is LibraryDialog.SendToFriend -> {
             val song = dialog.files.singleOrNull()
-            if (song != null) ShareSongDialog(vm, song, onDismiss = close) else SharePartDialog(dialog.files.map { it.id }.toSet(), onSent = vm::clearSelection, onDismiss = close)
+            when {
+                dialog.folder != null -> ShareFolderDialog(dialog.folder, onDismiss = close)
+                song != null -> ShareSongDialog(vm, song, onDismiss = close)
+                else -> ShareSongsDialog(dialog.files.map { it.id }.toSet(), onSent = vm::clearSelection, onDismiss = close)
+            }
         }
         is LibraryDialog.PutInFolders -> {
             val count = library.groupsOf(dialog.songIds.mapNotNull(library::song)).size
@@ -137,11 +158,16 @@ internal fun LibraryDialogs(vm: LibraryViewModel, dialog: LibraryDialog?, setDia
         )
         is LibraryDialog.FolderMenu -> {
             val player by vm.engine.state.collectAsStateWithLifecycle()
+            val entries = library.entriesOf(dialog.folder)
             ActionSheet(
                 title = dialog.folder.name,
-                subtitle = folderInfo(library.entriesOf(dialog.folder), player.songId),
-                actions = listOf(
-                    SheetAction(Icons.Outlined.Edit, stringResource(R.string.song_rename)) { setDialog(LibraryDialog.RenameFolder(dialog.folder)) },
+                subtitle = folderInfo(entries, player.songId),
+                actions = listOfNotNull(
+                    SheetAction(Icons.Outlined.Edit, stringResource(R.string.library_rename_folder)) { setDialog(LibraryDialog.RenameFolder(dialog.folder)) },
+                    SheetAction(Icons.AutoMirrored.Outlined.Send, stringResource(R.string.send_menu)) {
+                        // In the order of the setlist.
+                        setDialog(LibraryDialog.Send(entries.flatMap { it.group.versions }, dialog.folder))
+                    }.takeIf { entries.isNotEmpty() },
                     SheetAction(Icons.Outlined.Delete, stringResource(R.string.library_delete_folder), deletes = true) { setDialog(LibraryDialog.DeleteFolder(dialog.folder)) },
                 ),
                 onDismiss = close,
@@ -205,12 +231,13 @@ private fun SortAndFilterSheet(vm: LibraryViewModel, onDismiss: () -> Unit) {
 }
 
 /**
- * How to send the songs selected. Of a song with several versions one may want only the last
- * rehearsal, or all of them: then there is a line for each.
+ * How to send the songs selected, or those of a [folder]. Of a song with several versions one may
+ * want only the last rehearsal, or all of them: then there is a line for each.
  */
 @Composable
-private fun SendSongsSheet(vm: LibraryViewModel, library: Library, files: List<Song>, onFriend: () -> Unit, onDismiss: () -> Unit) {
+private fun SendSongsSheet(vm: LibraryViewModel, library: Library, files: List<Song>, folder: Folder?, onFriend: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val preparing by vm.preparingAudio.collectAsStateWithLifecycle()
     val songs = library.groupsOf(files)
     val newest = songs.map { it.versions.first() }
 
@@ -227,8 +254,8 @@ private fun SendSongsSheet(vm: LibraryViewModel, library: Library, files: List<S
 
     val forApps = stringResource(R.string.send_file_hint)
     SendSheet(
-        vm = vm,
-        name = songs.singleOrNull()?.title ?: pluralStringResource(R.plurals.library_song_count, songs.size, songs.size),
+        name = folder?.name ?: songs.singleOrNull()?.title ?: pluralStringResource(R.plurals.library_song_count, songs.size, songs.size),
+        preparing = preparing,
         files = if (newest.size == files.size) {
             listOf(ofFiles(stringResource(R.string.send_file), forApps, files))
         } else {

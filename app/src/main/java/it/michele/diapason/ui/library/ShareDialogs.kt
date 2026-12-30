@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.michele.diapason.R
 import it.michele.diapason.data.SettingsRepository
+import it.michele.diapason.library.Folder
 import it.michele.diapason.library.LibraryChoice
 import it.michele.diapason.library.VersionChoice
 import it.michele.diapason.library.day
@@ -277,15 +278,19 @@ private fun Hint(text: String) {
  * documents (and, if wanted, the takes and the recordings), for a friend who also has Diapason.
  */
 @Composable
-fun ShareLibraryDialog(onDismiss: () -> Unit) = LibraryPackageDialog(only = null, onSent = {}, onDismiss)
+fun ShareLibraryDialog(onDismiss: () -> Unit) = LibraryPackageDialog(onDismiss = onDismiss)
 
 /** Several songs picked together ([songIds]), for a friend who also has Diapason. */
 @Composable
-internal fun SharePartDialog(songIds: Set<String>, onSent: () -> Unit, onDismiss: () -> Unit) = LibraryPackageDialog(songIds, onSent, onDismiss)
+internal fun ShareSongsDialog(songIds: Set<String>, onSent: () -> Unit, onDismiss: () -> Unit) = LibraryPackageDialog(songIds, onSent = onSent, onDismiss = onDismiss)
 
-/** What to put in a package with many songs: the ones picked ([only]), or the whole library, folder by folder. */
+/** A folder with its songs in order, for a friend who also has Diapason. */
 @Composable
-private fun LibraryPackageDialog(only: Set<String>?, onSent: () -> Unit, onDismiss: () -> Unit) {
+internal fun ShareFolderDialog(folder: Folder, onDismiss: () -> Unit) = LibraryPackageDialog(folder = folder, onDismiss = onDismiss)
+
+/** What to put in a package with many songs: those picked ([only]), those of a [folder], or the whole library, folder by folder. */
+@Composable
+private fun LibraryPackageDialog(only: Set<String>? = null, folder: Folder? = null, onSent: () -> Unit = {}, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repository = remember { LibraryRepository.get(context) }
@@ -305,11 +310,11 @@ private fun LibraryPackageDialog(only: Set<String>?, onSent: () -> Unit, onDismi
     var building by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
 
-    val whole = only == null
+    val whole = only == null && folder == null
     val choice = if (whole) {
         LibraryChoice(folderIds, unfiled, withTakes, withRecordings, withStems, versions, leftOut)
     } else {
-        LibraryChoice(emptySet(), unfiled = false, withTakes, recordings = false, withStems, versions, leftOut, only)
+        LibraryChoice(setOfNotNull(folder?.id), unfiled = false, withTakes, recordings = false, withStems, versions, leftOut, only)
     }
     // Songs with more than one version among those that could be sent: the user may choose.
     val withVersions = remember(library, folderIds, unfiled, only) {
@@ -342,6 +347,7 @@ private fun LibraryPackageDialog(only: Set<String>?, onSent: () -> Unit, onDismi
     }
     val what = when {
         whole -> stringResource(R.string.share_library_name_plain)
+        folder != null -> folder.name
         count == 1 -> library.titleOf(songs.first())
         else -> pluralStringResource(R.plurals.library_song_count, count, count)
     }

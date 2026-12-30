@@ -43,9 +43,11 @@ import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -86,6 +88,8 @@ import it.michele.diapason.library.Folder
 import it.michele.diapason.ui.components.formatLength
 import it.michele.diapason.ui.components.isPhoneSideways
 import it.michele.diapason.ui.theme.Palette
+import it.michele.diapason.ui.voice.RecordingsSelectionBar
+import it.michele.diapason.ui.voice.RecordingsViewModel
 import kotlin.math.roundToInt
 
 /** File types offered by the picker: anything audio, plus videos (their soundtrack is used). */
@@ -94,21 +98,40 @@ internal val AUDIO_TYPES = arrayOf("audio/*", "video/*", "application/ogg", "app
 /** The first page of the library: its lists, one at a time, and one search that looks in all of them. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun LibraryHome(vm: LibraryViewModel, onOpenSettings: () -> Unit, onDialog: (LibraryDialog) -> Unit) {
+internal fun LibraryHome(vm: LibraryViewModel, recordings: RecordingsViewModel, onOpenSettings: () -> Unit, onDialog: (LibraryDialog) -> Unit) {
     val library by vm.library.collectAsStateWithLifecycle()
     val section by vm.section.collectAsStateWithLifecycle()
     val selection by vm.selection.collectAsStateWithLifecycle()
     val progress by vm.importProgress.collectAsStateWithLifecycle()
     val songs by vm.songList.collectAsStateWithLifecycle()
+    val entries by recordings.entries.collectAsStateWithLifecycle()
+    val recordingsSelected by recordings.selection.collectAsStateWithLifecycle()
     val folders = library.folders.filter { it.name.contains(vm.query.trim(), ignoreCase = true) }
+    val sung = remember(entries, vm.query) { entries?.filter { it.answers(vm.query.trim()) } }
+    val selectingRecordings = section == LibrarySection.RECORDINGS && recordingsSelected.isNotEmpty()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.import(it) }
 
     BackHandler(enabled = vm.query.isNotEmpty()) { vm.query = "" }
     BackHandler(enabled = selection.isNotEmpty()) { vm.clearSelection() }
+    BackHandler(enabled = selectingRecordings) { recordings.clearSelection() }
 
     val search: @Composable (Modifier) -> Unit = { modifier -> SearchBox(vm.query, onText = { vm.query = it }, modifier) }
     val sections: @Composable (Modifier) -> Unit = { modifier ->
-        SectionSwitch(section, count = { if (it == LibrarySection.SONGS) songs?.groups?.size else folders.size }, onSection = vm::setSection, modifier)
+        SectionSwitch(
+            section = section,
+            count = {
+                when (it) {
+                    LibrarySection.SONGS -> songs?.groups?.size
+                    LibrarySection.FOLDERS -> folders.size
+                    LibrarySection.RECORDINGS -> sung?.size
+                }
+            },
+            onSection = {
+                recordings.clearSelection()
+                vm.setSection(it)
+            },
+            modifier = modifier,
+        )
     }
     val summary: @Composable (Modifier) -> Unit = { modifier ->
         when (section) {
@@ -119,6 +142,12 @@ internal fun LibraryHome(vm: LibraryViewModel, onOpenSettings: () -> Unit, onDia
                 pluralStringResource(R.plurals.package_folders, folders.size, folders.size),
                 Icons.Filled.Add, stringResource(R.string.library_new_folder), modifier,
             ) { onDialog(LibraryDialog.NewFolder) }
+            LibrarySection.RECORDINGS -> sung?.let {
+                SummaryLine(
+                    pluralStringResource(R.plurals.recordings_count, it.size, it.size),
+                    Icons.Outlined.Mic, stringResource(R.string.voice_rec_start), modifier, onAction = recordings::openRecorder,
+                )
+            }
         }
     }
 
@@ -136,6 +165,8 @@ internal fun LibraryHome(vm: LibraryViewModel, onOpenSettings: () -> Unit, onDia
                 onFolders = { onDialog(LibraryDialog.PutInFolders(chosen.map { it.id })) },
                 onDelete = { onDialog(LibraryDialog.Delete(chosen)) },
             )
+        } else if (selectingRecordings) {
+            RecordingsSelectionBar(recordings, entries.orEmpty(), shown = sung.orEmpty())
         } else {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -177,16 +208,17 @@ internal fun LibraryHome(vm: LibraryViewModel, onOpenSettings: () -> Unit, onDia
             when (section) {
                 LibrarySection.SONGS -> SongsSection(vm, songs, onAdd = { picker.launch(AUDIO_TYPES) }, onDialog = onDialog)
                 LibrarySection.FOLDERS -> FoldersSection(vm, folders, onDialog)
+                LibrarySection.RECORDINGS -> RecordingsSection(vm, recordings, sung, empty = entries?.isEmpty() == true, onDialog)
             }
         }
-        if (selection.isEmpty() && !WindowInsets.isImeVisible) BottomPlayer(vm)
+        if (selection.isEmpty() && !selectingRecordings && !WindowInsets.isImeVisible) BottomPlayer(vm)
     }
 }
 
 /** The height of the bar at the top, the same while songs are selected: the lists do not move. */
 private val BAR_HEIGHT = 60.dp
 
-/** While songs are selected, in place of the title: how many, and what can be done with all of them. */
+/** While some rows are selected, in place of the title: how many, and what can be done with all of them. */
 @Composable
 internal fun SelectionBar(
     count: Int,
@@ -195,6 +227,8 @@ internal fun SelectionBar(
     onSend: () -> Unit,
     onFolders: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
+    /** The files to send are being made. */
+    sending: Boolean = false,
 ) {
     Surface(color = MaterialTheme.colorScheme.primaryContainer) {
         Row(
@@ -213,7 +247,13 @@ internal fun SelectionBar(
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = onAll) { Text(stringResource(R.string.library_select_all), color = MaterialTheme.colorScheme.onPrimaryContainer) }
-            IconButton(onClick = onSend) { Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = stringResource(R.string.share_audio_send)) }
+            IconButton(onClick = onSend, enabled = !sending) {
+                if (sending) {
+                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = stringResource(R.string.share_audio_send))
+                }
+            }
             if (onFolders != null) {
                 IconButton(onClick = onFolders) { Icon(Icons.Outlined.CreateNewFolder, contentDescription = stringResource(R.string.library_put_in_folder)) }
             }
@@ -258,14 +298,16 @@ private fun SectionSwitch(section: LibrarySection, count: (LibrarySection) -> In
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(14.dp), modifier = modifier) {
         Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             LibrarySection.entries.forEach { s ->
+                val label = stringResource(s.label)
                 ChoiceButton(
-                    text = listOfNotNull(stringResource(s.label), count(s)).joinToString(" "),
+                    text = listOfNotNull(label, count(s)).joinToString(" "),
                     selected = s == section,
                     onClick = { onSection(s) },
                     color = Color.Transparent,
                     strong = true,
                     role = Role.Tab,
-                    modifier = Modifier.weight(1f),
+                    // As wide as its words need, with room for the number and the margins.
+                    modifier = Modifier.weight(label.length + 7f),
                 )
             }
         }
@@ -366,7 +408,7 @@ private fun StaysAtTop(state: LazyListState, first: String?) {
 
 /** Moving the list with a finger takes the keyboard away: the user is reading what was found. */
 @Composable
-private fun KeyboardGoesWithScroll(state: LazyListState) {
+internal fun KeyboardGoesWithScroll(state: LazyListState) {
     val focus = LocalFocusManager.current
     val dragged by state.interactionSource.collectIsDraggedAsState()
     LaunchedEffect(dragged) { if (dragged) focus.clearFocus() }

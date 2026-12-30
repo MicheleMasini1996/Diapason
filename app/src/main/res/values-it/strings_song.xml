@@ -22,6 +22,7 @@
     <string name="send_friend">A un amico con Diapason</string>
     <string name="send_friend_hint">Anche con loop, prese, testo e appunti</string>
     <string name="send_take_friend_hint">Arriva dentro il brano, al suo posto</string>
+    <string name="send_recording_friend_hint">La trova tra le sue registrazioni</string>
     <string name="song_version">Versione</string>
     <string name="song_version_place">%1$d di %2$d</string>
     <string name="song_versions_of">Versioni di %1$s</string>
@@ -96,6 +97,8 @@
     <string name="song_recording_voice_only">solo voce</string>
     <string name="song_take_options">Opzioni registrazione</string>
     <string name="take_score">Voto %1$s</string>
+    <string name="take_open_song">Apri nel suo brano</string>
+    <string name="take_open_song_hint">Lì la senti anche sopra la base</string>
     <string name="take_over_backing">sopra la base</string>
     <string name="take_open">aperta</string>
     <string name="take_closed">chiusa</string>

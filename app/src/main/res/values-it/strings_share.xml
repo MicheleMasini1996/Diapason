@@ -15,7 +15,6 @@
     <string name="share_send">Condividi</string>
     <string name="share_preparing">Preparo il pacchetto…</string>
     <string name="share_failed">Non sono riuscito a creare il pacchetto.</string>
-    <string name="share_recording_menu">Manda a un amico (Diapason)</string>
     <string name="share_name_title">Il tuo nome</string>
     <string name="share_name_hint">Il tuo amico lo vede accanto a quello che mandi</string>
     <string name="package_title">Pacchetto da %1$s</string>

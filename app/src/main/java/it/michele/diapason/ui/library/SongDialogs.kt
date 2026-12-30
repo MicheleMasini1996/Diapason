@@ -2,21 +2,16 @@ package it.michele.diapason.ui.library
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
-import androidx.compose.material.icons.outlined.AudioFile
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOff
-import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -37,6 +32,8 @@ import it.michele.diapason.ui.components.ConfirmDialog
 import it.michele.diapason.ui.components.CutEditor
 import it.michele.diapason.ui.components.CutTarget
 import it.michele.diapason.ui.components.DetailsDialog
+import it.michele.diapason.ui.components.SendFiles
+import it.michele.diapason.ui.components.SendSheet
 import it.michele.diapason.ui.components.SheetAction
 import it.michele.diapason.ui.components.SplitInfo
 import it.michele.diapason.ui.components.TextInputDialog
@@ -66,7 +63,8 @@ internal sealed interface SongDialog {
 
 /**
  * Shows [dialog]; [onFolders] opens the choice of the song's folders, which belongs to the library.
- * [folder] is the one in whose page the song is, if any.
+ * [folder] is the one in whose page the song is, if any. [onOpenSong], for a take listed where a tap
+ * does not open its song, is in its menu.
  */
 @Composable
 internal fun SongDialogs(
@@ -74,13 +72,15 @@ internal fun SongDialogs(
     song: Song,
     durationMs: Long,
     dialog: SongDialog?,
-    onFolders: () -> Unit,
+    onFolders: () -> Unit = {},
     folder: Folder? = null,
+    onOpenSong: (() -> Unit)? = null,
     setDialog: (SongDialog?) -> Unit,
 ) {
     val context = LocalContext.current
     val library by vm.library.collectAsStateWithLifecycle()
     val cutting by vm.cutting.collectAsStateWithLifecycle()
+    val preparing by vm.preparingAudio.collectAsStateWithLifecycle()
     val close = { setDialog(null) }
     when (dialog) {
         null -> Unit
@@ -132,8 +132,8 @@ internal fun SongDialogs(
             )
         }
         SongDialog.Send -> SendSheet(
-            vm = vm,
             name = song.title,
+            preparing = preparing,
             files = listOf(
                 SendFiles(stringResource(R.string.send_file), stringResource(R.string.send_file_hint)) {
                     vm.prepareSongsToSend(listOf(song)) { context.shareAudioFiles(it, song.title) }
@@ -191,7 +191,7 @@ internal fun SongDialogs(
             onDismiss = close,
             onConfirm = { name, _ -> vm.renameLoop(song, dialog.loop, name); close() },
         )
-        is SongDialog.TakeMenu -> TakeMenuSheet(vm, song, dialog.take, setDialog)
+        is SongDialog.TakeMenu -> TakeMenuSheet(vm, song, dialog.take, onOpenSong, setDialog)
         is SongDialog.RenameTake -> TextInputDialog(
             title = stringResource(R.string.song_rename_take_title),
             label = stringResource(R.string.song_field_name),
@@ -222,8 +222,8 @@ internal fun SongDialogs(
             )
         }
         is SongDialog.SendTake -> SendSheet(
-            vm = vm,
             name = dialog.take.label,
+            preparing = preparing,
             files = listOf(
                 SendFiles(stringResource(R.string.send_file), stringResource(R.string.send_file_hint)) {
                     vm.prepareTakeToSend(song, dialog.take) { context.shareAudioFiles(it, "${song.title} - ${dialog.take.label}") }
@@ -303,11 +303,14 @@ private fun versionContents(library: Library, version: Song, title: String): Str
 ).joinToString(" · ")
 
 @Composable
-private fun TakeMenuSheet(vm: LibraryViewModel, song: Song, take: Take, setDialog: (SongDialog?) -> Unit) {
+private fun TakeMenuSheet(vm: LibraryViewModel, song: Song, take: Take, onOpenSong: (() -> Unit)?, setDialog: (SongDialog?) -> Unit) {
     ActionSheet(
         title = take.label,
         subtitle = song.title,
         actions = listOfNotNull(
+            onOpenSong?.let {
+                SheetAction(Icons.Outlined.LibraryMusic, stringResource(R.string.take_open_song), hint = stringResource(R.string.take_open_song_hint), onClick = it)
+            },
             SheetAction(Icons.Outlined.Edit, stringResource(R.string.song_rename)) { setDialog(SongDialog.RenameTake(take)) },
             // Only a take heard over the song can stand in for one of its singers.
             if (take.withBase) {
@@ -352,40 +355,5 @@ internal fun DeleteQuestion(library: Library, files: List<Song>, onDismiss: () -
         },
         onDismiss = onDismiss,
         onConfirm = onConfirm,
-    )
-}
-
-/** One line of a [SendSheet] that makes audio files and opens Android's own sheet with them. */
-internal class SendFiles(val label: String, val hint: String, val onSend: () -> Unit)
-
-/**
- * How to send something: as audio [files] any app opens, or to a friend who has Diapason too, with
- * what goes with it. The sheet stays open while the files are being made.
- */
-@Composable
-internal fun SendSheet(vm: LibraryViewModel, name: String, files: List<SendFiles>, friendHint: String, onFriend: () -> Unit, onDismiss: () -> Unit) {
-    val preparing by vm.preparingAudio.collectAsStateWithLifecycle()
-    var sent by remember { mutableIntStateOf(0) }
-    // Ready, or it did not work: Android's own sheet or a message takes over.
-    var asked by remember { mutableStateOf(false) }
-    LaunchedEffect(preparing) {
-        if (preparing) asked = true else if (asked) onDismiss()
-    }
-    ActionSheet(
-        title = stringResource(R.string.send_title, name),
-        actions = files.mapIndexed { i, choice ->
-            val busy = preparing && sent == i
-            SheetAction(
-                Icons.Outlined.AudioFile,
-                choice.label,
-                hint = if (busy) stringResource(R.string.share_audio_preparing) else choice.hint,
-                busy = busy,
-                staysOpen = true,
-            ) {
-                sent = i
-                choice.onSend()
-            }
-        } + SheetAction(Icons.Outlined.Inventory2, stringResource(R.string.send_friend), hint = friendHint, onClick = onFriend),
-        onDismiss = onDismiss,
     )
 }

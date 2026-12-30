@@ -45,10 +45,6 @@
 
     <!-- Recordings list and player -->
     <string name="recordings_back">Back</string>
-    <string name="recordings_options">Options</string>
-    <string name="recordings_share">Share the audio</string>
-    <string name="recordings_add_to_library">Add to Library</string>
-    <string name="recordings_delete">Delete</string>
     <string name="recordings_delete_title">Delete the recording?</string>
     <string name="recordings_delete_message">\"%1$s\" will be deleted permanently.</string>
     <string name="recordings_title">My recordings</string>
@@ -59,13 +55,13 @@
     <string name="recordings_forward_5s">Forward 5 seconds</string>
     <string name="recordings_play">Play</string>
     <string name="recordings_pause">Pause</string>
-    <string name="recordings_added_to_library">\"%1$s\" is in the Library: you can slow it down and use loops.</string>
+    <string name="recordings_added_to_library">\"%1$s\" is among the songs: you can slow it down and use loops.</string>
+    <string name="recordings_add_to_songs">Add to the songs</string>
+    <string name="recordings_add_to_songs_hint">To slow it down and use loops</string>
     <string name="recordings_untitled">Untitled</string>
-    <string name="recordings_details">Title, artist, date</string>
     <string name="recordings_details_title">Recording details</string>
     <string name="recordings_what_did_you_sing">What did you sing?</string>
     <string name="recordings_later">Later</string>
-    <string name="recordings_open_in_song">Open in the Library</string>
     <string name="recordings_take_over_song">over the song</string>
     <string name="recordings_take_voice_only">voice only</string>
     <plurals name="recordings_count">

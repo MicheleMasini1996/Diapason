@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -54,7 +55,7 @@ internal class RowTile(val text: String = "", val icon: ImageVector? = null)
 
 /**
  * One row of a list of the library: a tile, what it is, what is in it, and at the [end] its menu.
- * Songs and folders look the same everywhere.
+ * Songs, folders and recordings look the same everywhere.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -64,6 +65,8 @@ internal fun LibraryRow(
     details: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** What tells it apart from others with the same title (a take's name): in view however long the title is. */
+    titleEnd: String = "",
     /** A third line, only where there is something to say. */
     contents: String = "",
     /** In the player now. */
@@ -99,14 +102,11 @@ internal fun LibraryRow(
             verticalArrangement = Arrangement.spacedBy(1.dp),
             modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
         ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                color = if (current) colors.primary else colors.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            val name = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium, color = if (current) colors.primary else colors.onSurface)
+            Row {
+                Text(title, style = name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (titleEnd.isNotEmpty()) Text(" · $titleEnd", style = name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
+            }
             val small = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 17.sp)
             if (details.isNotEmpty()) Text(details, style = small, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (contents.isNotEmpty()) Text(contents, style = small, color = colors.onSurface.copy(alpha = 0.8f), maxLines = 2, overflow = TextOverflow.Ellipsis)

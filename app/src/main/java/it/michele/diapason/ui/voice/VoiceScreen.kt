@@ -23,7 +23,6 @@ import androidx.compose.material.icons.outlined.StopCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,10 +56,11 @@ import it.michele.diapason.ui.components.MicPermissionGate
 import it.michele.diapason.ui.components.NoteLanesGraph
 import it.michele.diapason.ui.components.ScreenHeader
 import it.michele.diapason.ui.components.rememberAppSettings
+import it.michele.diapason.ui.library.LibraryViewModel
+import it.michele.diapason.ui.library.MessageBar
 import it.michele.diapason.ui.theme.Palette
 import it.michele.diapason.ui.tuner.formatCents
 import it.michele.diapason.ui.tuner.intonationOf
-import kotlinx.coroutines.delay
 import kotlin.math.abs
 
 /**
@@ -72,7 +72,6 @@ fun VoiceScreen(onOpenSettings: () -> Unit) {
     val voice: VoiceViewModel = viewModel()
     val recordings: RecordingsViewModel = viewModel()
     val page by recordings.page.collectAsStateWithLifecycle()
-    val message by recordings.message.collectAsStateWithLifecycle()
 
     BackHandler(enabled = page != VoicePage.Live) {
         if (page is VoicePage.Player) recordings.showList() else recordings.showLive()
@@ -82,7 +81,7 @@ fun VoiceScreen(onOpenSettings: () -> Unit) {
         when (val p = page) {
             VoicePage.Live -> LivePage(voice, recordings, onOpenSettings)
             VoicePage.List -> RecordingsListPage(recordings)
-            is VoicePage.Player -> RecordingPlayerPage(recordings, p.entryId)
+            is VoicePage.Player -> RecordingPlayerPage(recordings, p.entryId, onBack = recordings::showList)
         }
         // Right after REC: what was sung? (Can be answered later from the ⋮ menu.)
         val justSaved by recordings.justSaved.collectAsStateWithLifecycle()
@@ -102,13 +101,8 @@ fun VoiceScreen(onOpenSettings: () -> Unit) {
                 },
             )
         }
-        message?.let { text ->
-            LaunchedEffect(text) {
-                delay(3_500)
-                recordings.consumeMessage()
-            }
-            Snackbar(Modifier.align(Alignment.BottomCenter).padding(16.dp)) { Text(text) }
-        }
+        // Also about a take, which has here the menu it has on the page of its song.
+        Box(Modifier.align(Alignment.BottomCenter)) { MessageBar(viewModel<LibraryViewModel>(), recordings) }
     }
 }
 
@@ -120,7 +114,7 @@ private fun LivePage(voice: VoiceViewModel, recordings: RecordingsViewModel, onO
             TextButton(onClick = recordings::showList) {
                 Icon(Icons.Outlined.LibraryMusic, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.voice_recordings_button, list.size))
+                Text(stringResource(R.string.voice_recordings_button, list.orEmpty().size))
             }
         }
         MicPermissionGate(stringResource(R.string.voice_mic_reason)) {

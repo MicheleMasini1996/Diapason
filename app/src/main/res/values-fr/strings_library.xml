@@ -48,12 +48,17 @@
     <string name="library_settings">Réglages</string>
     <string name="library_section_songs">Morceaux</string>
     <string name="library_section_folders">Dossiers</string>
+    <string name="library_section_recordings">Enregistrements</string>
     <string name="library_importing">Importation %1$d sur %2$d…</string>
     <string name="library_search_hint">Rechercher titre, artiste ou notes</string>
     <string name="library_clear_search">Effacer la recherche</string>
     <string name="library_no_match">Aucun morceau ne correspond à la recherche ou aux filtres.</string>
     <string name="library_show_all">Montrer tous les morceaux</string>
     <string name="library_no_folder_match">Aucun dossier ne porte ce nom.</string>
+    <string name="library_recordings_free">Enregistrés dans l\'onglet Voix</string>
+    <string name="library_recordings_takes">Prises des morceaux</string>
+    <string name="library_no_recordings">Rien pour le moment. Ici, vous trouvez ce que vous enregistrez dans l\'onglet Voix, et les prises enregistrées sur les morceaux.</string>
+    <string name="library_no_recording_match">Aucun enregistrement trouvé.</string>
     <string name="library_empty_title">Votre bibliothèque est vide.</string>
     <string name="library_empty_text">Ajoutez les enregistrements sur lesquels vous travaillez : mp3, m4a, wav, flac, ogg, opus et l\'audio des vidéos. Vous pouvez aussi ouvrir un fichier depuis WhatsApp ou le gestionnaire de fichiers avec « Ouvrir avec Diapason ».</string>
 
@@ -70,7 +75,7 @@
     <string name="library_new_folder">Nouveau dossier</string>
     <string name="library_new_folder_plus">+ Nouveau dossier</string>
     <string name="library_folders_intro">Les dossiers regroupent les morceaux, par exemple « Concert de mai » ou « Cours de chant ». L\'ordre des morceaux dans un dossier est votre setlist.</string>
-    <string name="library_rename_folder">Renommer le dossier</string>
+    <string name="library_rename_folder">Changer le nom</string>
     <string name="library_delete_folder">Supprimer le dossier…</string>
     <string name="library_no_folders">Vous n\'avez pas encore de dossier.</string>
     <plurals name="library_song_count">
@@ -113,8 +118,11 @@
 
     <!-- Folder page (setlist) -->
     <string name="folder_back">Retour aux dossiers</string>
-    <string name="folder_from_phone">Depuis le téléphone</string>
-    <string name="folder_empty">Le dossier est vide. Utilisez « Ajouter des morceaux » pour les choisir dans la Bibliothèque, ou « Depuis le téléphone » pour en importer de nouveaux directement ici.</string>
+    <string name="folder_empty">Le dossier est vide. Avec « Ajouter », vous y mettez des morceaux de la Bibliothèque, ou des fichiers du téléphone.</string>
+    <string name="folder_add_own">Morceaux que vous avez déjà</string>
+    <string name="folder_add_own_hint">À choisir dans la liste</string>
+    <string name="folder_add_files">Audio ou vidéo du téléphone</string>
+    <string name="folder_add_files_hint">Ils vont dans les Morceaux et dans ce dossier</string>
     <string name="folder_drag_hint">Faites glisser ≡ pour changer l\'ordre de la setlist.</string>
     <string name="folder_drag_handle">Faire glisser pour déplacer</string>
     <string name="folder_add_to">Ajouter à « %1$s »</string>

@@ -48,12 +48,17 @@
     <string name="library_settings">Impostazioni</string>
     <string name="library_section_songs">Brani</string>
     <string name="library_section_folders">Cartelle</string>
+    <string name="library_section_recordings">Registrazioni</string>
     <string name="library_importing">Importo %1$d di %2$d…</string>
     <string name="library_search_hint">Cerca titolo, artista o appunti</string>
     <string name="library_clear_search">Cancella ricerca</string>
     <string name="library_no_match">Nessun brano corrisponde alla ricerca o ai filtri.</string>
     <string name="library_show_all">Mostra tutti i brani</string>
     <string name="library_no_folder_match">Nessuna cartella ha questo nome.</string>
+    <string name="library_recordings_free">Registrate nella scheda Voce</string>
+    <string name="library_recordings_takes">Prese dei brani</string>
+    <string name="library_no_recordings">Ancora niente. Qui trovi quello che registri nella scheda Voce, e le prese che registri sui brani.</string>
+    <string name="library_no_recording_match">Nessuna registrazione trovata.</string>
     <string name="library_empty_title">La tua libreria è vuota.</string>
     <string name="library_empty_text">Aggiungi le registrazioni su cui ti eserciti: mp3, m4a, wav, flac, ogg, opus e l\'audio dei video. Puoi anche aprire un file da WhatsApp o dal file manager con \"Apri con Diapason\".</string>
 
@@ -70,7 +75,7 @@
     <string name="library_new_folder">Nuova cartella</string>
     <string name="library_new_folder_plus">+ Nuova cartella</string>
     <string name="library_folders_intro">Le cartelle raggruppano i brani, per esempio \"Concerto di maggio\" o \"Lezioni di canto\". L\'ordine dei brani dentro una cartella è la tua scaletta.</string>
-    <string name="library_rename_folder">Rinomina cartella</string>
+    <string name="library_rename_folder">Cambia nome</string>
     <string name="library_delete_folder">Elimina cartella…</string>
     <string name="library_no_folders">Non hai ancora cartelle.</string>
     <plurals name="library_song_count">
@@ -113,8 +118,11 @@
 
     <!-- Folder page (setlist) -->
     <string name="folder_back">Torna alle cartelle</string>
-    <string name="folder_from_phone">Dal telefono</string>
-    <string name="folder_empty">La cartella è vuota. Usa \"Aggiungi brani\" per sceglierli dalla Libreria, oppure \"Dal telefono\" per importarne di nuovi direttamente qui.</string>
+    <string name="folder_empty">La cartella è vuota. Con \"Aggiungi\" ci metti i brani della Libreria, oppure file del telefono.</string>
+    <string name="folder_add_own">Brani che hai già</string>
+    <string name="folder_add_own_hint">Li scegli dall\'elenco</string>
+    <string name="folder_add_files">Audio o video dal telefono</string>
+    <string name="folder_add_files_hint">Entrano nei Brani e in questa cartella</string>
     <string name="folder_drag_hint">Trascina ≡ per cambiare l\'ordine della scaletta.</string>
     <string name="folder_drag_handle">Trascina per spostare</string>
     <string name="folder_add_to">Aggiungi a \"%1$s\"</string>

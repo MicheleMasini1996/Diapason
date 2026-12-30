@@ -15,7 +15,6 @@
     <string name="share_send">Share</string>
     <string name="share_preparing">Preparing the package…</string>
     <string name="share_failed">The package could not be made.</string>
-    <string name="share_recording_menu">Send to a friend (Diapason)</string>
     <string name="share_name_title">Your name</string>
     <string name="share_name_hint">Your friend sees it next to what you send</string>
     <string name="package_title">Package from %1$s</string>

@@ -15,7 +15,6 @@
     <string name="share_send">Partager</string>
     <string name="share_preparing">Préparation du paquet…</string>
     <string name="share_failed">Impossible de créer le paquet.</string>
-    <string name="share_recording_menu">Envoyer à un ami (Diapason)</string>
     <string name="share_name_title">Votre nom</string>
     <string name="share_name_hint">Votre ami le voit à côté de ce que vous envoyez</string>
     <string name="package_title">Paquet de %1$s</string>

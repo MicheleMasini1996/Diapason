@@ -18,6 +18,7 @@ import it.michele.diapason.audio.recorder.InputDevice
 import it.michele.diapason.audio.recorder.RecorderEngine
 import it.michele.diapason.audio.recorder.RecorderState
 import it.michele.diapason.audio.recorder.StudioRecorder
+import it.michele.diapason.audio.recorder.TakeController
 import it.michele.diapason.library.Library
 import it.michele.diapason.library.LibraryRepository
 import it.michele.diapason.library.Recording
@@ -42,12 +43,15 @@ import it.michele.diapason.library.groupKey
 import it.michele.diapason.library.mainTitle
 import it.michele.diapason.library.versionPart
 import it.michele.diapason.ui.components.TitleSuggestion
+import it.michele.diapason.ui.library.ListPlace
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -94,45 +98,34 @@ data class VoiceEntry(
 /** All the entries of one song (same [titleKey]), newest first. */
 data class VoiceGroup(val title: String, val artist: String, val entries: List<VoiceEntry>)
 
-/** Recording, the list of recordings and their playback (with the notes) in the Voice tab. */
+/** Recording in the Voice tab, and the list of recordings and their playback (with the notes), there and in the Library. */
 class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
 
     val engine = RecorderEngine.get(app)
     private val studio = StudioRecorder.get(app)
     private val repository = LibraryRepository.get(app)
     private val songPlayer = PlayerEngine.get(app)
+    private val takes = TakeController.get(app)
 
     val state: StateFlow<RecorderState> = engine.state
 
     val library: StateFlow<Library> = repository.library
 
-    /** Free recordings and takes, newest first. */
-    val entries: StateFlow<List<VoiceEntry>> = repository.library
+    /** Free recordings and takes, newest first (null until they are ready). */
+    val entries: StateFlow<List<VoiceEntry>?> = repository.library
         .map { lib -> entriesOf(lib) }
         .flowOn(Dispatchers.IO) // reads file sizes
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The same entries, grouped by song; the group sung most recently first. */
     val groups: StateFlow<List<VoiceGroup>> = entries
-        .map { list -> groupsOf(list) }
+        .map { list -> groupsOf(list.orEmpty()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private fun entriesOf(lib: Library): List<VoiceEntry> {
         // "Song - bridge" joins "Song" when a song or a recording is called "Song".
         val keys = (lib.songs.map { it.title } + lib.recordings.map { it.title }).mapTo(HashSet(), ::titleKey)
         fun grouped(e: VoiceEntry) = e.copy(group = groupKey(e.title, keys), mainTitle = mainTitle(e.title, keys), part = versionPart(e.title, keys))
-        val free = lib.recordings.map { r ->
-            VoiceEntry(
-                id = r.id,
-                title = r.title,
-                artist = r.artist,
-                date = r.date,
-                durationMs = r.durationMs,
-                file = repository.recordingFile(r),
-                sizeBytes = r.sizeBytes,
-                recording = r,
-            )
-        }
         val takes = lib.songs.flatMap { song ->
             song.takes.map { t ->
                 val file = repository.takeFile(t)
@@ -149,8 +142,19 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
         }
-        return (free + takes).map(::grouped).sortedByDescending { it.date }
+        return (lib.recordings.map(::entryOf) + takes).map(::grouped).sortedByDescending { it.date }
     }
+
+    private fun entryOf(r: Recording) = VoiceEntry(
+        id = r.id,
+        title = r.title,
+        artist = r.artist,
+        date = r.date,
+        durationMs = r.durationMs,
+        file = repository.recordingFile(r),
+        sizeBytes = r.sizeBytes,
+        recording = r,
+    )
 
     private fun groupsOf(list: List<VoiceEntry>): List<VoiceGroup> =
         list.groupBy { it.group }.map { (key, entries) ->
@@ -160,10 +164,11 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
             VoiceGroup(title, entries.firstNotNullOfOrNull { e -> e.artist.ifBlank { null } }.orEmpty(), entries)
         }
 
-    fun entry(id: String): VoiceEntry? = entries.value.firstOrNull { it.id == id }
-
     private val _page = MutableStateFlow<VoicePage>(VoicePage.Live)
     val page: StateFlow<VoicePage> = _page.asStateFlow()
+
+    /** Where the Voice tab's list was left, to find it the same after listening to one of its entries. */
+    val listPlace = ListPlace()
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
@@ -173,8 +178,9 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
     private val player = ExoPlayer.Builder(app).build()
     /** The parts cut from the open recording are skipped. */
     private val cuts: CutSkipper = CutSkipper(player, onEnd = { player.pause(); player.seekTo(startOfSound()) })
-    private val _playingId = MutableStateFlow<String?>(null)
-    val playingId: StateFlow<String?> = _playingId.asStateFlow()
+    /** The entry in the player: the one whose page is open, here or in the Library. */
+    private var loadedId: String? = null
+    private var loadedFile: File? = null
     private val _isPlaying = MutableStateFlow(false)
     val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
 
@@ -212,6 +218,12 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         })
+        // One thing plays at a time: the song of the Library, a take, or a recording (see [play]).
+        viewModelScope.launch {
+            combine(songPlayer.state, takes.state) { song, take -> song.isPlaying || take.playingTakeId != null }
+                .distinctUntilChanged()
+                .collect { otherPlaying -> if (otherPlaying) player.pause() }
+        }
     }
 
     // --- navigation inside the tab ---
@@ -238,6 +250,12 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
         stopPlayback()
         SongRequests.open(song.id, entry.take?.id)
         MainActivity.pendingTab.value = Tab.LIBRARY
+    }
+
+    /** From the Library: the Voice tab where recordings are made. */
+    fun openRecorder() {
+        showLive()
+        MainActivity.pendingTab.value = Tab.VOICE
     }
 
     // --- recording ---
@@ -306,17 +324,16 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- playback ---
 
-    private var loadedFile: File? = null
-
-    /** The open entry changed (a new cut): play the new file, or skip the new parts. */
-    fun sync(entry: VoiceEntry) {
-        if (_playingId.value != entry.id) return
-        if (loadedFile != entry.file) load(entry) else cuts.set(entry.removed)
-    }
-
-    private fun load(entry: VoiceEntry) {
-        _playingId.value = entry.id
+    /** Gets [entry] ready to play, unless it is already. After a new cut: the new file, or the new parts to skip. */
+    fun load(entry: VoiceEntry) {
+        if (loadedId == entry.id && loadedFile == entry.file) {
+            cuts.set(entry.removed)
+            return
+        }
+        loadedId = entry.id
         loadedFile = entry.file
+        // It waits for the play button, also when the one before was playing.
+        player.pause()
         player.setMediaItem(MediaItem.fromUri(Uri.fromFile(entry.file)))
         player.prepare()
         cuts.set(entry.removed)
@@ -348,9 +365,15 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun togglePlay() = if (player.isPlaying) player.pause() else player.play()
+    fun togglePlay() = if (player.isPlaying) player.pause() else play()
 
-    fun play() = player.play()
+    fun play() {
+        // A take being sung over a song ends here, and is kept: as when another song is opened.
+        if (takes.state.value.isRecording) takes.stopRecording()
+        takes.stopPlayback()
+        songPlayer.pause()
+        player.play()
+    }
 
     fun pause() = player.pause()
 
@@ -364,9 +387,10 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun seekBy(deltaMs: Long) = seek(player.currentPosition + deltaMs)
 
-    private fun stopPlayback() {
+    /** The page of a recording was closed. */
+    fun stopPlayback() {
         player.stop()
-        _playingId.value = null
+        loadedId = null
         loadedFile = null
     }
 
@@ -379,10 +403,10 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
         _selection.value = if (entry.id in _selection.value) _selection.value - entry.id else _selection.value + entry.id
     }
 
-    /** Selects every entry, or none when they all are selected. */
-    fun selectAll() {
-        val all = entries.value.map { it.id }.toSet()
-        _selection.value = if (_selection.value.containsAll(all)) emptySet() else all
+    /** Selects all of [entries] too, or none when they all are selected already. */
+    fun selectAll(entries: List<VoiceEntry>) {
+        val all = entries.map { it.id }.toSet()
+        _selection.value = if (_selection.value.containsAll(all)) emptySet() else _selection.value + all
     }
 
     fun clearSelection() {
@@ -413,6 +437,9 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The same for one recording. */
+    fun prepareToSend(recording: Recording, onReady: (List<File>) -> Unit) = prepareToSend(listOf(entryOf(recording)), onReady)
+
     // --- cutting recordings (soft, for good, into pieces) ---
 
     private val cutter = LibraryCutter(repository)
@@ -427,7 +454,7 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
         val soft = Cuts.asSoftCut(removed, durationMs)
         viewModelScope.launch {
             repository.updateRecording(recording.id) { it.copy(trimStartMs = soft.trimStartMs, trimEndMs = soft.trimEndMs, cuts = soft.middle) }
-            if (_playingId.value == recording.id) cuts.set(Cuts.normalize(removed, durationMs))
+            if (loadedId == recording.id) cuts.set(Cuts.normalize(removed, durationMs))
         }
     }
 
@@ -435,7 +462,7 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
     fun cutForGood(recording: Recording, removed: List<TrimRange>, durationMs: Long, onDone: () -> Unit) {
         viewModelScope.launch {
             _cutting.value = true
-            if (_playingId.value == recording.id) player.pause()
+            if (loadedId == recording.id) player.pause()
             try {
                 cutter.cutRecording(recording.id, removed, durationMs)
                 _message.value = getApplication<Application>().getString(R.string.cut_done, formatTime(Cuts.length(Cuts.normalize(removed, durationMs))))
@@ -454,11 +481,11 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
     fun split(recording: Recording, removed: List<TrimRange>, splits: List<Long>, titles: List<String>, deleteOriginal: Boolean, durationMs: Long, onDone: () -> Unit) {
         viewModelScope.launch {
             _cutting.value = true
-            if (_playingId.value == recording.id) player.pause()
+            if (loadedId == recording.id) player.pause()
             try {
                 val made = cutter.splitRecording(recording.id, removed, splits, titles, durationMs, deleteOriginal)
                 _message.value = getApplication<Application>().resources.getQuantityString(R.plurals.cut_done_split_recordings, made.size, made.size)
-                if (deleteOriginal) showList()
+                if (deleteOriginal) closePage(recording.id)
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 android.util.Log.w("Cut", "Splitting recording ${recording.id} failed", e)
@@ -470,15 +497,15 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun delete(entry: VoiceEntry) {
-        if (_playingId.value == entry.id) stopPlayback()
-        if ((_page.value as? VoicePage.Player)?.entryId == entry.id) _page.value = VoicePage.List
-        viewModelScope.launch {
-            when {
-                entry.recording != null -> repository.deleteRecording(entry.recording.id)
-                entry.song != null && entry.take != null -> repository.deleteTake(entry.song.id, entry.take.id)
-            }
-        }
+    fun delete(recording: Recording) {
+        closePage(recording.id)
+        viewModelScope.launch { repository.deleteRecording(recording.id) }
+    }
+
+    /** What was open is no longer there. */
+    private fun closePage(id: String) {
+        if (loadedId == id) stopPlayback()
+        if ((_page.value as? VoicePage.Player)?.entryId == id) _page.value = VoicePage.List
     }
 
     fun addToLibrary(recording: Recording, title: String) {
