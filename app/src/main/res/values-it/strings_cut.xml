@@ -70,7 +70,7 @@
     <string name="share_audio_send">Invia</string>
     <string name="share_audio_preparing">Preparo i file…</string>
     <string name="share_audio_chooser_many">%1$d file audio</string>
-    <string name="library_select_all">Seleziona tutti</string>
+    <string name="library_select_all">Tutti</string>
     <string name="share_versions_title">Versioni di ogni brano</string>
     <string name="share_versions_all">Tutte le versioni</string>
     <string name="share_versions_newest">Solo la più recente</string>

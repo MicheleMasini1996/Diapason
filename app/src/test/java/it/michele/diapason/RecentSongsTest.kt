@@ -11,7 +11,7 @@ class RecentSongsTest {
     private fun song(id: String, addedAt: Long, lastPlayedAt: Long = 0) =
         Song(id = id, title = id, fileName = "$id.mp3", addedAt = addedAt, lastPlayedAt = lastPlayedAt)
 
-    private fun order(vararg songs: Song) = songs.toList().recentFirst().map { it.id }
+    private fun order(vararg songs: Song) = songs.sortedWith(recentFirst).map { it.id }
 
     @Test
     fun aSongJustImportedComesFirst() {

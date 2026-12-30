@@ -4,6 +4,10 @@ import android.app.Application
 import android.net.Uri
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -19,9 +23,6 @@ import it.michele.diapason.library.Cuts
 import it.michele.diapason.library.Library
 import it.michele.diapason.library.LibraryCutter
 import it.michele.diapason.library.LibraryRepository
-import it.michele.diapason.library.Folder
-import it.michele.diapason.library.day
-import it.michele.diapason.library.recentFirst
 import it.michele.diapason.library.versionIndex
 import it.michele.diapason.library.versionsOf
 import it.michele.diapason.library.TrimRange
@@ -59,20 +60,14 @@ import java.io.File
 import java.text.Collator
 import java.util.Locale
 
-enum class SortOrder(@StringRes val label: Int) {
-    RECENT(R.string.library_sort_recent),
-    TITLE(R.string.library_sort_title),
-    ADDED(R.string.library_sort_added),
+/** The lists of the library's first page, one at a time. */
+enum class LibrarySection(@StringRes val label: Int) {
+    SONGS(R.string.library_section_songs),
+    FOLDERS(R.string.library_section_folders),
 }
 
-/** Quick filters of the song list. */
-enum class SongFilter(@StringRes val label: Int) {
-    LOOPS(R.string.library_filter_loops),
-    TAKES(R.string.library_filter_takes),
-    STEMS(R.string.library_filter_stems),
-}
-
-enum class LibrarySection { SONGS, FOLDERS }
+/** Where a list was left: its first row in view, and how much of it had gone by. */
+class ListPlace(var index: Int = 0, var offset: Int = 0)
 
 /** The parts of a song's page, one at a time above the player. */
 enum class SongTab(@StringRes val label: Int) {
@@ -93,12 +88,6 @@ data class LibraryMessage(
 
 /** A package received from a friend, with what it holds. */
 data class IncomingPackage(val uri: Uri, val manifest: PackageManifest)
-
-/** One song in the list, with all its versions (files with the same title), newest first. */
-data class SongGroup(val key: String, val title: String, val artist: String, val versions: List<Song>)
-
-/** A place in a folder: the song put there ([songId]) and all its versions. */
-data class FolderEntry(val songId: String, val group: SongGroup)
 
 /** Library list, folders and the open song's page. Playback itself lives in [PlayerEngine]. */
 class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : AndroidViewModel(app) {
@@ -123,13 +112,13 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
     val section: StateFlow<LibrarySection> = saved.getStateFlow(KEY_SECTION, LibrarySection.SONGS)
     val sortOrder: StateFlow<SortOrder> = saved.getStateFlow(KEY_SORT, SortOrder.RECENT)
 
-    private val _query = MutableStateFlow("")
-    val query: StateFlow<String> = _query.asStateFlow()
+    /** What is written in the search box. Not a flow: a text field must read back at once what is typed. */
+    var query by mutableStateOf("")
 
     private val _filters = MutableStateFlow<Set<SongFilter>>(emptySet())
     val filters: StateFlow<Set<SongFilter>> = _filters.asStateFlow()
 
-    /** Songs selected with a long press (bulk actions). */
+    /** The files of the songs selected with a long press (each song with all its versions). */
     private val _selection = MutableStateFlow<Set<String>>(emptySet())
     val selection: StateFlow<Set<String>> = _selection.asStateFlow()
 
@@ -151,69 +140,30 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
     private fun plural(@PluralsRes id: Int, count: Int): String =
         getApplication<Application>().resources.getQuantityString(id, count, count)
 
-    /** All songs after search, filters and sort. */
-    val visibleSongs: StateFlow<List<Song>> =
-        combine(library, sortOrder, query, filters) { lib, sort, q, f ->
-            var songs = lib.songs
-            if (q.isNotBlank()) {
-                val needle = q.trim().lowercase()
-                songs = songs.filter {
-                    it.title.lowercase().contains(needle) || it.artist.lowercase().contains(needle) ||
-                        it.notes.lowercase().contains(needle)
-                }
-            }
-            if (SongFilter.LOOPS in f) songs = songs.filter { it.loops.isNotEmpty() }
-            if (SongFilter.TAKES in f) songs = songs.filter { it.takes.isNotEmpty() }
-            if (SongFilter.STEMS in f) songs = songs.filter { it.stemsFileName != null }
-            when (sort) {
-                SortOrder.RECENT -> songs.recentFirst()
-                SortOrder.ADDED -> songs.sortedByDescending { it.addedAt }
-                SortOrder.TITLE -> songs.sortedWith { a, b -> collator.compare(a.title, b.title) }
-            }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** The songs of the list, after search, filters and order (null until they are ready). */
+    val songList: StateFlow<SongList?> =
+        combine(library, snapshotFlow { query }, filters, sortOrder) { lib, words, filters, sort -> lib.songList(words, filters, sort, collator) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /**
-     * The visible songs with the versions of one song (same group, see [Library.groupOf])
-     * together, in the order of the list. A group with one song is shown as a plain row.
-     */
-    val visibleGroups: StateFlow<List<SongGroup>> = combine(visibleSongs, library) { songs, lib ->
-        songs.groupBy { lib.groupOf(it) }.map { (key, versions) -> group(lib, key, versions) }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** The songs that answer [words], in order of title: to choose some of them. */
+    fun songsByTitle(lib: Library, words: String): List<SongGroup> = lib.songList(words, emptySet(), SortOrder.TITLE, collator).groups
 
-    private fun group(lib: Library, key: String, versions: List<Song>): SongGroup {
-        val newestFirst = versions.sortedByDescending { it.day }
-        return SongGroup(
-            key = key,
-            title = if (versions.size == 1) versions[0].title else lib.groupTitle(newestFirst),
-            artist = versions.firstNotNullOfOrNull { it.artist.ifBlank { null } }.orEmpty(),
-            versions = newestFirst,
-        )
-    }
+    private val places = HashMap<String, ListPlace>()
 
-    /** The places of a folder, each with every version of its song in the library (like the Songs list). */
-    fun folderGroups(lib: Library, folder: Folder): List<FolderEntry> =
-        folder.songIds.mapNotNull { id ->
-            val song = lib.song(id) ?: return@mapNotNull null
-            FolderEntry(id, group(lib, lib.groupOf(song), lib.versionsOf(song)))
-        }
-
-    /** Groups opened to show their versions (by [SongGroup.key]). */
-    private val _expanded = MutableStateFlow<Set<String>>(emptySet())
-    val expanded: StateFlow<Set<String>> = _expanded.asStateFlow()
-
-    fun toggleExpanded(group: SongGroup) {
-        _expanded.value = if (group.key in _expanded.value) _expanded.value - group.key else _expanded.value + group.key
-    }
+    /** Where the list called [list] was left, to find it the same after a song's page or another tab. */
+    fun placeOf(list: String): ListPlace = places.getOrPut(list, ::ListPlace)
 
     /** All versions of [song] in the library (itself included), newest first. */
     fun versionsOf(lib: Library, song: Song): List<Song> = lib.versionsOf(song)
 
-    fun setQuery(q: String) {
-        _query.value = q
-    }
-
     fun toggleFilter(filter: SongFilter) {
         _filters.value = if (filter in _filters.value) _filters.value - filter else _filters.value + filter
+    }
+
+    /** Takes away the search and the filters: all the songs are in the list again. */
+    fun showAllSongs() {
+        query = ""
+        _filters.value = emptySet()
     }
 
     fun setSection(value: LibrarySection) {
@@ -240,28 +190,20 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
 
     // --- selection ---
 
-    fun toggleSelection(song: Song) {
-        _selection.value = if (song.id in _selection.value) _selection.value - song.id else _selection.value + song.id
+    /** Selects a song, or lets it go. */
+    fun toggleSelection(song: SongGroup) {
+        val ids = song.versions.map { it.id }.toSet()
+        _selection.value = if (ids.any { it in _selection.value }) _selection.value - ids else _selection.value + ids
     }
 
-    /** Selects all [songs], or none of them when they all are selected already. */
-    fun toggleSelection(songs: List<Song>) {
-        val ids = songs.map { it.id }.toSet()
-        _selection.value = if (_selection.value.containsAll(ids)) _selection.value - ids else _selection.value + ids
+    /** Selects all these songs too, or none when they all are selected already. */
+    fun selectAll(songs: List<SongGroup>) {
+        val ids = songs.flatMap { it.versions }.map { it.id }.toSet()
+        _selection.value = if (_selection.value.containsAll(ids)) emptySet() else _selection.value + ids
     }
 
     fun clearSelection() {
         _selection.value = emptySet()
-    }
-
-    fun deleteSelection() {
-        val ids = _selection.value
-        clearSelection()
-        viewModelScope.launch {
-            if (engine.state.value.songId in ids) engine.close()
-            ids.forEach { repository.deleteSong(it) }
-            _message.value = LibraryMessage(plural(R.plurals.library_songs_deleted, ids.size))
-        }
     }
 
     /** Adds [songIds] to the chosen folders (from the selection or after an import). */
@@ -275,12 +217,6 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
 
     fun setFolderOrder(folderId: String, songIds: List<String>) {
         viewModelScope.launch { repository.setFolderOrder(folderId, songIds) }
-    }
-
-    /** Selects these songs (e.g. all of a folder), or none when they all are selected. */
-    fun selectAll(songs: List<Song>) {
-        val ids = songs.map { it.id }.toSet()
-        _selection.value = if (_selection.value.containsAll(ids)) emptySet() else ids
     }
 
     // --- sending audio files ---
@@ -553,11 +489,18 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
             .toList()
     }
 
-    fun deleteSong(song: Song) {
+    /** Deletes these files: one version of a song, or one or more songs with all their versions. */
+    fun deleteSongs(files: List<Song>) {
+        val ids = files.map { it.id }.toSet()
+        val lib = library.value
+        // A song is gone when no version of it is left.
+        val gone = lib.groupsOf(files).count { group -> lib.versionsOf(group.versions.first()).all { it.id in ids } }
+        clearSelection()
         viewModelScope.launch {
-            if (engine.state.value.songId == song.id) engine.close()
-            if (openSongId.value == song.id) closeSong()
-            repository.deleteSong(song.id)
+            if (engine.state.value.songId in ids) engine.close()
+            if (openSongId.value in ids) closeSong()
+            ids.forEach { repository.deleteSong(it) }
+            if (gone > 0) _message.value = LibraryMessage(plural(R.plurals.library_songs_deleted, gone))
         }
     }
 
@@ -566,11 +509,8 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
 
     // --- folders ---
 
-    fun createFolder(name: String, thenAddSong: Song? = null) {
-        viewModelScope.launch {
-            val id = repository.createFolder(name)
-            if (thenAddSong != null) repository.setSongInFolder(id, thenAddSong.id, true) else openFolder(id)
-        }
+    fun createFolder(name: String) {
+        viewModelScope.launch { openFolder(repository.createFolder(name)) }
     }
 
     /** New folder that already contains [songIds] (from a selection or an import). */
@@ -608,18 +548,20 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
         }
     }
 
+    /** Takes [song] out of a folder, which may hold it through another of its versions. */
     fun removeFromFolder(folderId: String, song: Song) {
-        val folder = library.value.folders.firstOrNull { it.id == folderId } ?: return
+        val lib = library.value
+        val folder = lib.folders.firstOrNull { it.id == folderId } ?: return
         val before = folder.songIds
+        val place = before.getOrNull(lib.versionIndex(folder, song)) ?: return
         viewModelScope.launch {
-            repository.setSongInFolder(folderId, song.id, false)
+            repository.setSongInFolder(folderId, place, false)
             _message.value = LibraryMessage(
-                text(R.string.library_msg_removed_from_folder, song.title, folder.name),
+                text(R.string.library_msg_removed_from_folder, lib.titleOf(song), folder.name),
                 undo = { viewModelScope.launch { repository.restoreFolder(folderId, before) } },
             )
         }
     }
-
 
     // --- loops ---
 

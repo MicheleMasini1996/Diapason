@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Description
@@ -52,7 +53,6 @@ import it.michele.diapason.ui.components.CutEditor
 import it.michele.diapason.ui.components.CutTarget
 import it.michele.diapason.ui.components.SplitInfo
 import it.michele.diapason.ui.components.shareAudioFiles
-import it.michele.diapason.ui.library.SendButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -337,6 +337,20 @@ fun RecordingsListPage(vm: RecordingsViewModel) {
         }
     }
     RecordingDialogs(vm, dialog) { dialog = null }
+}
+
+/** Android's share sheet with the files selected; a spinner while they are made ready. */
+@Composable
+private fun SendButton(sending: Boolean, onSend: () -> Unit) {
+    TextButton(onClick = onSend, enabled = !sending) {
+        if (sending) {
+            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+        } else {
+            Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = null, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(R.string.share_audio_send))
+    }
 }
 
 @Composable

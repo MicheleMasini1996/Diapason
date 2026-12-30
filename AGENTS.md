@@ -27,9 +27,12 @@ and describe the plan before changing anything beyond a trivial fix.
   - `ui` — screens (tuner, voice, piano, library, metronome, settings) and shared components
     (`NoteLanesGraph` draws the notes; `RecordedNotesGraph` adds swipe, pinch and tap;
     `ActionSheet` is the menu that comes up from the bottom).
-  - `ui/library` — the library. A song has one page, `SongScreen`: title, version and player
-    always in view, and four parts that take turns in the middle (`ListenTab`, `VoicesTab`,
-    `RecordTab`, `TextTab`). Its menus and dialogs are in `SongDialogs`.
+  - `ui/library` — the library. `LibraryHome` shows its lists one at a time, all with the same
+    rows (`LibraryRow`): one row for each song, however many versions it has. What the list of
+    songs shows is worked out in `SongList`, tested on the PC. A song has one page, `SongScreen`:
+    title, version and player always in view, and four parts that take turns in the middle
+    (`ListenTab`, `VoicesTab`, `RecordTab`, `TextTab`). Its ⋮ menu is the same on its page, in
+    the list and in a folder: it is in `SongDialogs`.
 - `separation/` — pure Kotlin signal processing for the separation, testable on the PC.
 - `third_party/rubberband/` — Rubber Band Library (GPL). The app is GPL-3.0 (`NOTICE.md`).
 - Texts: `app/src/main/res/values{,-it,-fr}/strings_*.xml`. Every new text goes in all three.

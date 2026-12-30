@@ -97,7 +97,7 @@ data class ShareChoice(
 /** Which versions of each song go into a library package. */
 enum class VersionChoice { ALL, NEWEST, CHOSEN }
 
-/** What the user chose to send with the library. */
+/** What the user chose to send of the library: some folders, or [only] some songs. */
 data class LibraryChoice(
     /** The folders sent, each with its songs. */
     val folderIds: Set<String>,
@@ -110,11 +110,13 @@ data class LibraryChoice(
     val versions: VersionChoice = VersionChoice.ALL,
     /** With [VersionChoice.CHOSEN]: the versions the user unticked. */
     val leftOut: Set<String> = emptySet(),
+    /** Songs picked one by one, whatever their folders (null: the songs are those of the folders). */
+    val only: Set<String>? = null,
 ) {
     /**
      * The songs sent, in library order: the versions of the songs in the chosen folders (a
-     * folder shows every version of its songs) and, if wanted, of the songs in no folder; all
-     * of them, the newest of each song, or the ones ticked, as [versions] says.
+     * folder shows every version of its songs) and, if wanted, of the songs in no folder, or of
+     * the songs picked; all of them, the newest of each song, or the ones ticked, as [versions] says.
      */
     fun songs(library: Library): List<Song> {
         val candidates = candidates(library)
@@ -131,6 +133,7 @@ data class LibraryChoice(
     /** Every version that could be sent (before choosing among versions). */
     fun candidates(library: Library): List<Song> {
         fun groupsOf(ids: Collection<String>) = ids.mapNotNull { library.song(it) }.mapTo(HashSet()) { library.groupOf(it) }
+        if (only != null) return groupsOf(only).let { picked -> library.songs.filter { library.groupOf(it) in picked } }
         val chosen = groupsOf(library.folders.filter { it.id in folderIds }.flatMap { it.songIds })
         val filed = groupsOf(library.folders.flatMap { it.songIds })
         return library.songs.filter { val g = library.groupOf(it); g in chosen || (unfiled && g !in filed) }

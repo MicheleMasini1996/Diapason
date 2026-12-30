@@ -1,6 +1,5 @@
 package it.michele.diapason.ui.library
 
-import android.content.res.Configuration
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,6 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.michele.diapason.R
 import it.michele.diapason.library.Song
 import it.michele.diapason.ui.components.KeepScreenOn
+import it.michele.diapason.ui.components.isPhoneSideways
 import it.michele.diapason.ui.components.rememberAppSettings
 
 /**
@@ -106,8 +105,7 @@ internal fun SongScreen(
     // Sung over the song, a take needs it to go straight on: nothing that moves or changes it is open.
     val overBase = takeState.isRecording && takeState.recordingWithBase
 
-    // Asked to the phone, not to the room left on the page: the keyboard must not change it.
-    val sideways = LocalConfiguration.current.let { it.orientation == Configuration.ORIENTATION_LANDSCAPE && it.screenHeightDp < 600 }
+    val sideways = isPhoneSideways()
     // While writing the notes, the keyboard takes the place of the player.
     var writing by remember { mutableStateOf(false) }
     val keyboard = writing && WindowInsets.isImeVisible

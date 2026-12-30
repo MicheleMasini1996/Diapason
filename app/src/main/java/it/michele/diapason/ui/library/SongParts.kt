@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Small pieces shared by the parts of a song's page. */
+/** Small pieces shared by the pages of the library. */
 
 /** A box around the controls of one thing: the speed, the voices heard, the recorder… */
 @Composable
@@ -69,10 +69,13 @@ internal fun ChoiceButton(
     sides: Dp = 4.dp,
     /** [Role.Checkbox] where several can be chosen together. */
     role: Role = Role.RadioButton,
+    /** The main choice of a page: the one chosen stands out more. */
+    strong: Boolean = false,
 ) {
+    val colors = MaterialTheme.colorScheme
     Surface(
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else color,
-        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+        color = if (!selected) color else if (strong) colors.primary else colors.primaryContainer,
+        contentColor = if (!selected) colors.onSurface.copy(alpha = 0.8f) else if (strong) colors.onPrimary else colors.onPrimaryContainer,
         shape = RoundedCornerShape(10.dp),
         modifier = modifier
             .alpha(if (enabled) 1f else 0.38f)

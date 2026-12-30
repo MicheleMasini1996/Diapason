@@ -3,6 +3,7 @@ package it.michele.diapason.ui.library
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -20,27 +21,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material.icons.outlined.FileOpen
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,7 +49,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,76 +58,40 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.michele.diapason.R
 import it.michele.diapason.library.Folder
 import it.michele.diapason.library.Library
-import it.michele.diapason.library.Song
-import it.michele.diapason.library.day
 import it.michele.diapason.ui.components.formatDay
-import it.michele.diapason.ui.components.formatTime
-import it.michele.diapason.ui.components.shareAudioFiles
 
 /**
- * A folder (setlist): its songs in order, drag to reorder, add or import songs into it. A song
- * with several versions shows like in the Songs list: one row that opens to show every version
- * in the library. A long press selects songs (or single versions), to send their audio files.
+ * A folder (setlist): its songs in order, moved by their handle, with the same rows and menu as in
+ * the list of songs. A long press selects songs, to send them together.
  */
 @Composable
 internal fun FolderPage(vm: LibraryViewModel, folder: Folder, onDialog: (LibraryDialog) -> Unit) {
     val library by vm.library.collectAsStateWithLifecycle()
     val player by vm.engine.state.collectAsStateWithLifecycle()
     val selection by vm.selection.collectAsStateWithLifecycle()
-    val expanded by vm.expanded.collectAsStateWithLifecycle()
-    val sending by vm.preparingAudio.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    val entries = remember(library, folder) { vm.folderGroups(library, folder) }
-    val songs = entries.mapNotNull { library.song(it.songId) }
+    val entries = remember(library, folder) { library.entriesOf(folder) }
     // While this page is open, imported files go straight into the folder.
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.import(it) }
-    var menu by remember { mutableStateOf(false) }
 
     BackHandler(enabled = selection.isNotEmpty()) { vm.clearSelection() }
 
     Column(Modifier.fillMaxSize()) {
         if (selection.isNotEmpty()) {
-            val everything = entries.flatMap { it.group.versions }
-            val chosen = everything.filter { it.id in selection }
-            val title = sendTitle(chosen)
-            Surface(color = MaterialTheme.colorScheme.primaryContainer) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(4.dp)) {
-                    IconButton(onClick = vm::clearSelection) { Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.library_clear_selection)) }
-                    Text(
-                        pluralStringResource(R.plurals.library_selected_count, chosen.size, chosen.size),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = { vm.selectAll(everything) }) { Text(stringResource(R.string.library_select_all)) }
-                    SendButton(sending) {
-                        vm.prepareSongsToSend(chosen) { files ->
-                            context.shareAudioFiles(files, title)
-                            vm.clearSelection()
-                        }
-                    }
+            val chosen = library.songs.filter { it.id in selection }
+            SelectionBar(
+                count = library.groupsOf(chosen).size,
+                onClose = vm::clearSelection,
+                onAll = { vm.selectAll(entries.map { it.group }) },
+                onSend = { onDialog(LibraryDialog.Send(chosen)) },
+            )
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 60.dp).padding(horizontal = 4.dp)) {
+                IconButton(onClick = { vm.openFolder(null) }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.folder_back)) }
+                Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                    Text(folder.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    HintText(folderInfo(entries, player.songId))
                 }
-            }
-        } else Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(4.dp)) {
-            IconButton(onClick = { vm.openFolder(null) }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.folder_back)) }
-            Column(Modifier.weight(1f)) {
-                Text(folder.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val count = pluralStringResource(R.plurals.library_song_count, songs.size, songs.size)
-                Text(
-                    buildString {
-                        append(count)
-                        val total = songs.sumOf { it.durationMs }
-                        if (total > 0) append(" · ${formatTime(total)}")
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.library_folder_options)) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.library_rename_folder)) }, onClick = { menu = false; onDialog(LibraryDialog.RenameFolder(folder)) })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.library_delete_folder)) }, onClick = { menu = false; onDialog(LibraryDialog.DeleteFolder(folder)) })
-                }
+                MenuButton(folder.name) { onDialog(LibraryDialog.FolderMenu(folder)) }
             }
         }
 
@@ -156,65 +113,39 @@ internal fun FolderPage(vm: LibraryViewModel, folder: Folder, onDialog: (Library
                 stringResource(R.string.folder_empty),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(24.dp),
+                modifier = Modifier.weight(1f).padding(24.dp),
             )
         } else {
-            if (entries.size > 1) {
-                Text(
-                    stringResource(R.string.folder_drag_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                )
-            }
-            ReorderableEntries(
-                entries = entries,
-                library = library,
-                expanded = expanded,
-                selection = selection,
-                currentId = player.songId,
-                isPlaying = player.isPlaying,
-                vm = vm,
-                folder = folder,
-                onDialog = onDialog,
-                modifier = Modifier.weight(1f),
-            )
+            if (entries.size > 1) HintText(stringResource(R.string.folder_drag_hint), Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+            ReorderableSongs(vm, library, folder, entries, onDialog, Modifier.weight(1f))
         }
-        if (player.songId != null && selection.isEmpty()) {
-            MiniPlayer(
-                state = player,
-                onToggle = vm.engine::togglePlay,
-                onOpen = { library.song(player.songId)?.let(vm::showSong) },
-            )
-        }
+        if (selection.isEmpty()) BottomPlayer(vm)
     }
 }
 
 /**
- * The places of the folder; each can be dragged by its handle. While dragging, a local copy of
+ * The songs of the folder; each can be dragged by its handle. While dragging, a local copy of
  * the order changes as the row passes its neighbours; the new order is saved when the finger
- * lifts. A song with versions opens below its row, as in the Songs list.
+ * lifts.
  */
 @Composable
-private fun ReorderableEntries(
-    entries: List<FolderEntry>,
-    library: Library,
-    expanded: Set<String>,
-    selection: Set<String>,
-    currentId: String?,
-    isPlaying: Boolean,
+private fun ReorderableSongs(
     vm: LibraryViewModel,
+    library: Library,
     folder: Folder,
+    entries: List<FolderEntry>,
     onDialog: (LibraryDialog) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val listState = rememberLazyListState()
+    val player by vm.engine.state.collectAsStateWithLifecycle()
+    val selection by vm.selection.collectAsStateWithLifecycle()
+    val takeState by vm.takes.state.collectAsStateWithLifecycle()
+    val listState = rememberListState(vm.placeOf(folder.id))
     val byId = entries.associateBy { it.songId }
     val dragOrder = remember { mutableStateListOf<String>() }
     var draggingId by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
     val ids = if (draggingId != null) dragOrder.toList() else entries.map { it.songId }
-    val selecting = selection.isNotEmpty()
 
     fun moveIfNeeded() {
         val key = draggingId ?: return
@@ -231,18 +162,20 @@ private fun ReorderableEntries(
         dragOffset += current.offset - target.offset
     }
 
-    LazyColumn(state = listState, modifier = modifier, contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(state = listState, modifier = modifier, contentPadding = PaddingValues(bottom = 12.dp)) {
         itemsIndexed(ids, key = { _, id -> id }) { index, id ->
             val entry = byId[id] ?: return@itemsIndexed
-            val group = entry.group
             val dragging = id == draggingId
-            Column(
-                Modifier
-                    .zIndex(if (dragging) 1f else 0f)
-                    .graphicsLayer { translationY = if (dragging) dragOffset else 0f }
-                    .then(if (dragging) Modifier.shadow(8.dp) else Modifier.animateItem()),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            SongRow(
+                vm = vm,
+                library = library,
+                song = entry.group,
+                number = index + 1,
+                player = player,
+                selection = selection,
+                free = !takeState.isRecording,
+                onMenu = { onDialog(LibraryDialog.OfSong(it, SongDialog.Menu, folder)) },
+                handle = {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
@@ -273,97 +206,39 @@ private fun ReorderableEntries(
                     ) {
                         Icon(Icons.Outlined.DragHandle, contentDescription = stringResource(R.string.folder_drag_handle), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text(
-                        "${index + 1}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.width(22.dp),
-                    )
-                    val remove: @Composable () -> Unit = {
-                        IconButton(onClick = { vm.removeFromFolder(folder.id, library.song(id) ?: group.versions.first()) }) {
-                            Icon(Icons.Outlined.RemoveCircleOutline, contentDescription = stringResource(R.string.folder_remove))
-                        }
-                    }
-                    val single = group.versions.singleOrNull()
-                    if (single != null) {
-                        SongRow(
-                            song = single,
-                            isCurrent = currentId == single.id,
-                            isPlaying = currentId == single.id && isPlaying,
-                            selected = single.id in selection,
-                            selectionMode = selecting,
-                            onClick = { if (selecting) vm.toggleSelection(single) else vm.openSong(single) },
-                            onLongClick = { vm.toggleSelection(single) },
-                            modifier = Modifier.weight(1f),
-                            menu = remove,
-                        )
-                    } else {
-                        VersionsRow(
-                            group = group,
-                            expanded = group.key in expanded,
-                            isCurrent = group.versions.any { it.id == currentId },
-                            selected = group.versions.all { it.id in selection },
-                            selectionMode = selecting,
-                            onClick = { if (selecting) vm.toggleSelection(group.versions) else vm.toggleExpanded(group) },
-                            onLongClick = { vm.toggleSelection(group.versions) },
-                            modifier = Modifier.weight(1f),
-                            trailing = remove,
-                        )
-                    }
-                }
-                // The versions, below the song (not while it is being moved).
-                if (group.versions.size > 1 && group.key in expanded && draggingId == null) {
-                    group.versions.forEach { song ->
-                        SongRow(
-                            song = song,
-                            title = versionLabel(library, song),
-                            titleLines = 2,
-                            details = versionDetails(library, song, group),
-                            isCurrent = currentId == song.id,
-                            isPlaying = currentId == song.id && isPlaying,
-                            selected = song.id in selection,
-                            selectionMode = selecting,
-                            onClick = { if (selecting) vm.toggleSelection(song) else vm.openSong(song) },
-                            onLongClick = { vm.toggleSelection(song) },
-                            // Under the song's row, a little in (like the Songs list).
-                            leading = { Spacer(Modifier.width(84.dp)) },
-                            menu = { SongMenu(song, inFolder = null, vm = vm, onDialog = onDialog) },
-                        )
-                    }
-                }
-            }
+                },
+                modifier = Modifier
+                    .zIndex(if (dragging) 1f else 0f)
+                    .graphicsLayer { translationY = if (dragging) dragOffset else 0f }
+                    // Over the rows it passes, which must not show through it.
+                    .then(if (dragging) Modifier.shadow(8.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh) else Modifier.animateItem()),
+            )
         }
     }
 }
 
 /**
  * Choose songs of the library to add to a folder (search + check boxes), one row per song as in
- * the Songs list: the folder shows all its versions anyway.
+ * the list of songs: a folder holds all the versions of a song together.
  */
 @Composable
 internal fun SongPickerDialog(
+    vm: LibraryViewModel,
     library: Library,
     folder: Folder,
     onDismiss: () -> Unit,
     onConfirm: (List<String>) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
-    var checked by remember { mutableStateOf<Set<String>>(emptySet()) }
-    val groups = remember(library) {
-        library.songs.groupBy { library.groupOf(it) }.map { (key, versions) ->
-            val newestFirst = versions.sortedByDescending { it.day }
-            PickerGroup(key, if (versions.size == 1) versions[0].title else library.groupTitle(newestFirst), versions.firstNotNullOfOrNull { it.artist.ifBlank { null } }.orEmpty(), newestFirst)
-        }.sortedBy { it.title.lowercase() }
-    }
-    val inFolder = remember(library, folder) { folder.songIds.mapNotNull { library.song(it) }.mapTo(HashSet()) { library.groupOf(it) } }
-    val needle = query.trim()
-    val shown = groups.filter { g -> needle.isEmpty() || g.title.contains(needle, ignoreCase = true) || g.artist.contains(needle, ignoreCase = true) }
+    var checked by remember { mutableStateOf<Map<String, SongGroup>>(emptyMap()) }
+    val inFolder = remember(library, folder) { library.entriesOf(folder).mapTo(HashSet()) { it.group.key } }
+    val shown = remember(library, query) { vm.songsByTitle(library, query) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.folder_add_to, folder.name)) },
         text = {
             Column {
-                if (groups.isEmpty()) {
+                if (library.songs.isEmpty()) {
                     Text(stringResource(R.string.folder_picker_empty))
                 } else {
                     OutlinedTextField(
@@ -375,28 +250,29 @@ internal fun SongPickerDialog(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     LazyColumn(Modifier.heightIn(max = 380.dp)) {
-                        items(shown, key = { it.key }) { group ->
-                            val present = group.key in inFolder
+                        items(shown, key = { it.key }) { song ->
+                            val present = song.key in inFolder
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable(enabled = !present) { checked = if (group.key in checked) checked - group.key else checked + group.key },
+                                    .clickable(enabled = !present) { checked = if (song.key in checked) checked - song.key else checked + (song.key to song) },
                             ) {
-                                Checkbox(checked = present || group.key in checked, onCheckedChange = null, enabled = !present, modifier = Modifier.padding(12.dp))
+                                Checkbox(checked = present || song.key in checked, onCheckedChange = null, enabled = !present, modifier = Modifier.padding(12.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(group.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    val sub = when {
-                                        present -> stringResource(R.string.folder_already_in)
-                                        group.versions.size > 1 -> listOfNotNull(
-                                            group.artist.ifBlank { null },
-                                            pluralStringResource(R.plurals.library_versions, group.versions.size, group.versions.size),
-                                        ).joinToString(" · ")
-                                        else -> listOfNotNull(group.artist.ifBlank { null }, group.versions[0].date.takeIf { it > 0 }?.let(::formatDay)).joinToString(" · ")
+                                    Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    val newest = song.versions.first()
+                                    val sub = if (present) {
+                                        stringResource(R.string.folder_already_in)
+                                    } else {
+                                        val which = if (song.versions.size > 1) {
+                                            pluralStringResource(R.plurals.library_versions, song.versions.size, song.versions.size)
+                                        } else {
+                                            newest.date.takeIf { it > 0 }?.let(::formatDay)
+                                        }
+                                        listOfNotNull(song.versions.firstNotNullOfOrNull { it.artist.ifBlank { null } }, which).joinToString(" · ")
                                     }
-                                    if (sub.isNotBlank()) {
-                                        Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
+                                    if (sub.isNotBlank()) HintText(sub)
                                 }
                             }
                         }
@@ -406,8 +282,8 @@ internal fun SongPickerDialog(
         },
         confirmButton = {
             TextButton(
-                // The newest version takes the song's place; the folder shows the others under it.
-                onClick = { onConfirm(groups.filter { it.key in checked }.map { it.versions.first().id }) },
+                // The newest version takes the song's place; the others come with it.
+                onClick = { onConfirm(checked.values.map { it.versions.first().id }) },
                 enabled = checked.isNotEmpty(),
             ) {
                 Text(if (checked.isEmpty()) stringResource(R.string.library_add) else stringResource(R.string.library_add_count, checked.size))
@@ -416,6 +292,3 @@ internal fun SongPickerDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
-
-/** A song of the picker, with all its versions (newest first). */
-private class PickerGroup(val key: String, val title: String, val artist: String, val versions: List<Song>)

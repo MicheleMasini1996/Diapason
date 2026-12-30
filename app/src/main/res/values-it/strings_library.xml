@@ -2,13 +2,15 @@
 <!-- Texts of the library: song list, folders, folder page. -->
 <resources>
     <!-- Sort orders and quick filters -->
-    <string name="library_sort_recent">Recenti</string>
-    <string name="library_sort_title">A–Z</string>
-    <string name="library_sort_added">Aggiunti</string>
-    <string name="library_sort_label">Ordina: %1$s</string>
+    <string name="library_sort_recent">Dai più recenti</string>
+    <string name="library_sort_title">Dalla A alla Z</string>
+    <string name="library_sort_added">Dagli ultimi aggiunti</string>
+    <string name="library_sort_and_filter">Ordina e filtra</string>
+    <string name="library_sort">Ordina</string>
+    <string name="library_show_only">Mostra solo i brani</string>
     <string name="library_filter_loops">Con loop</string>
-    <string name="library_filter_takes">Con registrazioni</string>
-    <string name="library_filter_stems">Voce separata</string>
+    <string name="library_filter_takes">Con prese</string>
+    <string name="library_filter_stems">Con voce separata</string>
 
     <!-- Short messages at the bottom of the screen -->
     <string name="library_msg_added_to_folder">Aggiunti alla cartella.</string>
@@ -44,12 +46,14 @@
     <string name="library_add_count">Aggiungi (%1$d)</string>
     <string name="library_add_songs">Aggiungi brani</string>
     <string name="library_settings">Impostazioni</string>
-    <string name="library_section_songs">Brani (%1$d)</string>
-    <string name="library_section_folders">Cartelle (%1$d)</string>
+    <string name="library_section_songs">Brani</string>
+    <string name="library_section_folders">Cartelle</string>
     <string name="library_importing">Importo %1$d di %2$d…</string>
     <string name="library_search_hint">Cerca titolo, artista o appunti</string>
     <string name="library_clear_search">Cancella ricerca</string>
     <string name="library_no_match">Nessun brano corrisponde alla ricerca o ai filtri.</string>
+    <string name="library_show_all">Mostra tutti i brani</string>
+    <string name="library_no_folder_match">Nessuna cartella ha questo nome.</string>
     <string name="library_empty_title">La tua libreria è vuota.</string>
     <string name="library_empty_text">Aggiungi le registrazioni su cui ti eserciti: mp3, m4a, wav, flac, ogg, opus e l\'audio dei video. Puoi anche aprire un file da WhatsApp o dal file manager con \"Apri con Diapason\".</string>
 
@@ -60,17 +64,14 @@
         <item quantity="other">%d selezionati</item>
     </plurals>
     <string name="library_clear_selection">Annulla selezione</string>
-    <string name="library_to_folder">In cartella</string>
-    <string name="library_selected">Selezionato</string>
+    <string name="library_select">Seleziona</string>
 
     <!-- Folders -->
     <string name="library_new_folder">Nuova cartella</string>
     <string name="library_new_folder_plus">+ Nuova cartella</string>
     <string name="library_folders_intro">Le cartelle raggruppano i brani, per esempio \"Concerto di maggio\" o \"Lezioni di canto\". L\'ordine dei brani dentro una cartella è la tua scaletta.</string>
-    <string name="library_folder_options">Opzioni cartella</string>
-    <string name="library_rename">Rinomina</string>
     <string name="library_rename_folder">Rinomina cartella</string>
-    <string name="library_delete_folder">Elimina cartella</string>
+    <string name="library_delete_folder">Elimina cartella…</string>
     <string name="library_no_folders">Non hai ancora cartelle.</string>
     <plurals name="library_song_count">
         <item quantity="one">%d brano</item>
@@ -79,15 +80,10 @@
     </plurals>
 
     <!-- Song row and its menu -->
-    <string name="library_badge_loops">loop salvati</string>
-    <string name="library_badge_takes">registrazioni</string>
     <string name="library_badge_stems">voce separata</string>
-    <string name="library_badge_speed">velocità</string>
-    <string name="library_options">Opzioni</string>
-    <string name="library_edit_title_artist">Titolo, artista, data</string>
+    <string name="library_speed">velocità %1$d%%</string>
+    <string name="library_options_of">Opzioni di %1$s</string>
     <string name="library_folders_menu">Cartelle…</string>
-    <string name="library_remove_from">Togli da \"%1$s\"</string>
-    <string name="library_delete">Elimina</string>
 
     <!-- Mini player -->
     <string name="library_mini_semitones">%1$s st</string>
@@ -101,15 +97,13 @@
     <string name="library_create">Crea</string>
     <string name="library_delete_folder_title">Eliminare la cartella?</string>
     <string name="library_delete_folder_msg">I brani restano nella libreria: viene eliminata solo la cartella \"%1$s\".</string>
-    <string name="library_edit_song">Modifica brano</string>
-    <string name="library_delete_song_title">Eliminare il brano?</string>
-    <string name="library_delete_song_msg">\"%1$s\" verrà tolto dalla libreria insieme a loop, prese e appunti. Il file originale sul telefono non viene toccato.</string>
     <plurals name="library_delete_songs_title">
         <item quantity="one">Eliminare %d brano?</item>
         <item quantity="many">Eliminare %d brani?</item>
         <item quantity="other">Eliminare %d brani?</item>
     </plurals>
     <string name="library_delete_songs_msg">Verranno tolti dalla libreria insieme a loop, prese e appunti. I file originali sul telefono non vengono toccati.</string>
+    <string name="library_delete_songs_versions_msg">Verranno tolti dalla libreria con tutte le loro versioni (%1$d file in tutto), insieme a loop, prese e appunti. I file originali sul telefono non vengono toccati.</string>
     <string name="library_song_folders_title">Cartelle di \"%1$s\"</string>
     <plurals name="library_put_songs_in_folder">
         <item quantity="one">Metti %d brano in cartella</item>
@@ -123,13 +117,10 @@
     <string name="folder_empty">La cartella è vuota. Usa \"Aggiungi brani\" per sceglierli dalla Libreria, oppure \"Dal telefono\" per importarne di nuovi direttamente qui.</string>
     <string name="folder_drag_hint">Trascina ≡ per cambiare l\'ordine della scaletta.</string>
     <string name="folder_drag_handle">Trascina per spostare</string>
-    <string name="folder_remove">Togli dalla cartella</string>
     <string name="folder_add_to">Aggiungi a \"%1$s\"</string>
     <string name="folder_picker_empty">La Libreria è vuota: importa dei brani con \"Dal telefono\".</string>
     <string name="folder_search">Cerca</string>
     <string name="folder_already_in">già nella cartella</string>
-    <string name="library_show_versions">Mostra le versioni</string>
-    <string name="library_hide_versions">Nascondi le versioni</string>
     <plurals name="library_versions">
         <item quantity="one">%d versione</item>
         <item quantity="many">%d versioni</item>

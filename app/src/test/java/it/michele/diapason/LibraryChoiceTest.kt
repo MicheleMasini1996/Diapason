@@ -36,4 +36,17 @@ class LibraryChoiceTest {
         assertEquals(listOf("loose"), ids(choice))
         assertEquals(library.songs.map { it.id }, ids(LibraryChoice.everything(library)))
     }
+
+    @Test
+    fun songsPickedOneByOneWhateverTheirFolders() {
+        val choice = LibraryChoice(emptySet(), unfiled = false, takes = true, recordings = false, stems = false, only = setOf("rock", "ex1", "gone"))
+        assertEquals(listOf("ex1", "rock"), ids(choice))
+    }
+
+    @Test
+    fun aSongPickedBringsItsOtherVersions() {
+        val versions = Library(songs = listOf(song("a"), song("b"), song("a (live)")))
+        val choice = LibraryChoice(emptySet(), unfiled = false, takes = true, recordings = false, stems = false, only = setOf("a"))
+        assertEquals(listOf("a", "a (live)"), choice.songs(versions).map { it.id })
+    }
 }

@@ -53,8 +53,10 @@ class SheetAction(
     val deletes: Boolean = false,
     /** Being done now: a spinner in place of the icon. */
     val busy: Boolean = false,
-    /** The sheet stays open after the tap, because the work goes on in it (see [busy]). */
+    /** The sheet stays open after the tap: the work goes on in it (see [busy]), or there is more to choose. */
     val staysOpen: Boolean = false,
+    /** A title above this line, where another kind of choice begins. */
+    val heading: String? = null,
     val onClick: () -> Unit,
 )
 
@@ -97,6 +99,16 @@ fun ActionSheet(title: String, actions: List<SheetAction>, onDismiss: () -> Unit
                 }
             }
             actions.forEach { action ->
+                action.heading?.let { title ->
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 4.dp)
+                            .semantics { heading() },
+                    )
+                }
                 SheetLine(action, enabled = !leaving && !busy) {
                     if (action.staysOpen) {
                         action.onClick()

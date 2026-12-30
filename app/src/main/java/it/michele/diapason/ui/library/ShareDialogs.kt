@@ -165,6 +165,7 @@ internal fun ShareSongDialog(
                         val choice = ShareChoice(chosen, withDocuments, withBase, withStems, withLoops)
                         vm.shareSong(song, choice, name) { file ->
                             onDismiss()
+                            vm.clearSelection()
                             context.shareFile(file, "application/zip", song.title)
                         }
                     },
@@ -276,7 +277,15 @@ private fun Hint(text: String) {
  * documents (and, if wanted, the takes and the recordings), for a friend who also has Diapason.
  */
 @Composable
-fun ShareLibraryDialog(onDismiss: () -> Unit) {
+fun ShareLibraryDialog(onDismiss: () -> Unit) = LibraryPackageDialog(only = null, onSent = {}, onDismiss)
+
+/** Several songs picked together ([songIds]), for a friend who also has Diapason. */
+@Composable
+internal fun SharePartDialog(songIds: Set<String>, onSent: () -> Unit, onDismiss: () -> Unit) = LibraryPackageDialog(songIds, onSent, onDismiss)
+
+/** What to put in a package with many songs: the ones picked ([only]), or the whole library, folder by folder. */
+@Composable
+private fun LibraryPackageDialog(only: Set<String>?, onSent: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repository = remember { LibraryRepository.get(context) }
@@ -296,12 +305,18 @@ fun ShareLibraryDialog(onDismiss: () -> Unit) {
     var building by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
 
-    val choice = LibraryChoice(folderIds, unfiled, withTakes, withRecordings, withStems, versions, leftOut)
+    val whole = only == null
+    val choice = if (whole) {
+        LibraryChoice(folderIds, unfiled, withTakes, withRecordings, withStems, versions, leftOut)
+    } else {
+        LibraryChoice(emptySet(), unfiled = false, withTakes, recordings = false, withStems, versions, leftOut, only)
+    }
     // Songs with more than one version among those that could be sent: the user may choose.
-    val withVersions = remember(library, folderIds, unfiled) {
+    val withVersions = remember(library, folderIds, unfiled, only) {
         choice.candidates(library).groupBy { library.groupOf(it) }.values.filter { it.size > 1 }.map { g -> g.sortedByDescending { it.day } }
     }
-    val songs = remember(library, folderIds, unfiled) { choice.songs(library) }
+    val songs = remember(library, choice) { choice.songs(library) }
+    val count = remember(library, songs) { library.groupsOf(songs).size }
     // A song is in a folder when one of its versions is (the folder shows them all).
     val filed = remember(library) { library.folders.flatMap { it.songIds }.mapNotNull { library.song(it) }.mapTo(HashSet()) { library.groupOf(it) } }
     val hasUnfiled = library.songs.any { library.groupOf(it) !in filed }
@@ -323,14 +338,18 @@ fun ShareLibraryDialog(onDismiss: () -> Unit) {
         songs.sumOf { sz.song[it.id] ?: 0L } +
             (if (withTakes) takesSize else 0L) +
             (if (withStems) stemsSize else 0L) +
-            (if (withRecordings) sz.recordings else 0L)
+            (if (choice.recordings) sz.recordings else 0L)
     }
-    val namePlain = stringResource(R.string.share_library_name_plain)
-    val fileTitle = if (name.isBlank()) namePlain else stringResource(R.string.share_library_name, name.trim())
+    val what = when {
+        whole -> stringResource(R.string.share_library_name_plain)
+        count == 1 -> library.titleOf(songs.first())
+        else -> pluralStringResource(R.plurals.library_song_count, count, count)
+    }
+    val fileTitle = listOf(what, name.trim()).filter { it.isNotEmpty() }.joinToString(" · ")
 
     AlertDialog(
         onDismissRequest = { if (!building) onDismiss() },
-        title = { Text(stringResource(R.string.share_library)) },
+        title = { Text(if (whole) stringResource(R.string.share_library) else stringResource(R.string.send_title, what)) },
         text = {
             Column(
                 Modifier
@@ -338,7 +357,7 @@ fun ShareLibraryDialog(onDismiss: () -> Unit) {
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(stringResource(R.string.share_library_desc), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(if (whole) R.string.share_library_desc else R.string.share_part_desc), style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.size(4.dp))
                 OutlinedTextField(
                     value = name,
@@ -348,7 +367,7 @@ fun ShareLibraryDialog(onDismiss: () -> Unit) {
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (library.folders.isNotEmpty()) {
+                if (whole && library.folders.isNotEmpty()) {
                     Spacer(Modifier.size(8.dp))
                     Text(stringResource(R.string.share_library_folders), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     library.folders.forEach { folder ->
@@ -359,7 +378,7 @@ fun ShareLibraryDialog(onDismiss: () -> Unit) {
                         ) { folderIds = if (folder.id in folderIds) folderIds - folder.id else folderIds + folder.id }
                     }
                 }
-                if (hasUnfiled) CheckRow(unfiled, stringResource(R.string.share_library_unfiled)) { unfiled = !unfiled }
+                if (whole && hasUnfiled) CheckRow(unfiled, stringResource(R.string.share_library_unfiled)) { unfiled = !unfiled }
                 if (withVersions.isNotEmpty()) {
                     Spacer(Modifier.size(8.dp))
                     Text(stringResource(R.string.share_versions_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -393,15 +412,17 @@ fun ShareLibraryDialog(onDismiss: () -> Unit) {
                 if (songs.any { it.takes.isNotEmpty() }) {
                     CheckRow(withTakes, stringResource(R.string.share_library_takes, formatSize(takesSize))) { withTakes = !withTakes }
                 }
-                if (library.recordings.isNotEmpty()) {
+                if (whole && library.recordings.isNotEmpty()) {
                     CheckRow(withRecordings, stringResource(R.string.share_library_recordings, formatSize(sizes?.recordings ?: 0L))) { withRecordings = !withRecordings }
                 }
                 if (stemsSize > 0) CheckRow(withStems, stringResource(R.string.share_library_stems, formatSize(stemsSize))) { withStems = !withStems }
-                val folders = folderIds.count { id -> library.folders.any { it.id == id } }
+                val folders = library.folders.count { it.id in choice.folderIds }
                 Text(
-                    listOf(
-                        pluralStringResource(R.plurals.package_songs, songs.size, songs.size),
-                        pluralStringResource(R.plurals.package_folders, folders, folders),
+                    listOfNotNull(
+                        pluralStringResource(R.plurals.library_song_count, count, count),
+                        // Each version is a file of its own.
+                        songs.size.takeIf { it > count }?.let { stringResource(R.string.share_audio_chooser_many, it) },
+                        folders.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.package_folders, it, it) },
                     ).joinToString(" · "),
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.padding(top = 8.dp),
@@ -419,7 +440,7 @@ fun ShareLibraryDialog(onDismiss: () -> Unit) {
                 }
             } else {
                 TextButton(
-                    enabled = songs.isNotEmpty() || (withRecordings && library.recordings.isNotEmpty()),
+                    enabled = songs.isNotEmpty() || (choice.recordings && library.recordings.isNotEmpty()),
                     onClick = {
                         building = true
                         failed = false
@@ -432,6 +453,7 @@ fun ShareLibraryDialog(onDismiss: () -> Unit) {
                             } else {
                                 onDismiss()
                                 context.shareFile(file, "application/zip", fileTitle)
+                                onSent()
                             }
                         }
                     },

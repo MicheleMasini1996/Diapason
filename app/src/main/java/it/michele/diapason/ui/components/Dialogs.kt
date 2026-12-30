@@ -163,6 +163,12 @@ fun formatTime(ms: Long): String {
     return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }
 
+/** "19 min", or "1 h 12 min": about how long, where the seconds do not matter (a setlist). */
+fun formatLength(ms: Long): String {
+    val minutes = ((ms + 30_000) / 60_000).coerceAtLeast(1)
+    return if (minutes >= 60) "${minutes / 60} h ${minutes % 60} min" else "$minutes min"
+}
+
 /** "1:23.4" — tenths of a second, for loop points. */
 fun formatTimePrecise(ms: Long): String {
     val tenths = (ms.coerceAtLeast(0) / 100) % 10

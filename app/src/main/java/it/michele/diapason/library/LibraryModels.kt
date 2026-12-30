@@ -167,8 +167,7 @@ data class Song(
 }
 
 /** The songs played or added last come first (see [Song.lastUsedAt]). */
-fun List<Song>.recentFirst(): List<Song> =
-    sortedWith(compareByDescending<Song> { it.lastUsedAt }.thenByDescending { it.addedAt })
+val recentFirst: Comparator<Song> = compareByDescending<Song> { it.lastUsedAt }.thenByDescending { it.addedAt }
 
 /** A named section to repeat, e.g. "Ritornello". */
 @Serializable
