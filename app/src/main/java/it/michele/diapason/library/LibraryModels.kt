@@ -266,6 +266,9 @@ data class SongDocument(
     val addedAt: Long,
     /** Auto-scroll speed last used for this document, in screen heights per minute. */
     val scrollSpeed: Float = 1f,
+    /** How enlarged it was last read (1 = as wide as the screen), and from where across the page (0..1). */
+    val zoom: Float = 1f,
+    val left: Float = 0f,
 )
 
 /** A recording made in the Voice tab. */

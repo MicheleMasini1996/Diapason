@@ -15,6 +15,7 @@
     <string name="docs_remove">Remove</string>
     <string name="docs_import_failed">This file is not a PDF or a picture.</string>
     <string name="docs_back">Back</string>
+    <string name="docs_enlarge">Enlarge the text</string>
     <string name="docs_invert">Invert colours</string>
     <string name="docs_auto_scroll">Auto-scroll</string>
     <string name="docs_speed">Scroll speed</string>

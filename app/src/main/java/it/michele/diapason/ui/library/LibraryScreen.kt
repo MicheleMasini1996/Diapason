@@ -162,6 +162,7 @@ fun LibraryScreen(onOpenSettings: () -> Unit) {
                 file = vm.repository.documentFile(openDocument),
                 onBack = { vm.openDocument(null) },
                 onScrollSpeed = { vm.setScrollSpeed(openDocument, it) },
+                onZoom = { zoom, left -> vm.setZoom(openDocument, zoom, left) },
                 transport = { SongMiniTransport(vm.engine) },
             )
             openSong != null -> {

@@ -441,6 +441,7 @@ fun RecordingPlayerPage(vm: RecordingsViewModel, entryId: String) {
             file = vm.documentFile(document),
             onBack = { openDocumentId = null },
             onScrollSpeed = { vm.setScrollSpeed(document, it) },
+            onZoom = { zoom, left -> vm.setZoom(document, zoom, left) },
             transport = {
                 MiniTransport(
                     isPlaying = isPlaying,

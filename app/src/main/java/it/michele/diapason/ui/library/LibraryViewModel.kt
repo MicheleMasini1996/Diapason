@@ -340,6 +340,10 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
         viewModelScope.launch { repository.updateDocument(document.id) { it.copy(scrollSpeed = speed) } }
     }
 
+    fun setZoom(document: SongDocument, zoom: Float, left: Float) {
+        viewModelScope.launch { repository.updateDocument(document.id) { it.copy(zoom = zoom, left = left) } }
+    }
+
     fun deleteDocument(document: SongDocument) {
         viewModelScope.launch { repository.deleteDocument(document.id) }
     }

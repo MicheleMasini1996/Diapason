@@ -517,6 +517,10 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repository.updateDocument(document.id) { it.copy(scrollSpeed = speed) } }
     }
 
+    fun setZoom(document: SongDocument, zoom: Float, left: Float) {
+        viewModelScope.launch { repository.updateDocument(document.id) { it.copy(zoom = zoom, left = left) } }
+    }
+
     fun consumeMessage() {
         _message.value = null
     }
