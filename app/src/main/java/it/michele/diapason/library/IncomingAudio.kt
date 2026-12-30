@@ -32,16 +32,19 @@ object IncomingDocuments {
     }
 }
 
-/** A song to open in the Library tab, asked for by another tab (e.g. a take in the Voice list). */
-object SongRequests {
-    private val _songId = MutableStateFlow<String?>(null)
-    val songId: StateFlow<String?> = _songId.asStateFlow()
+/** A song to open in the Library tab, and one of its takes to show there. */
+data class SongRequest(val songId: String, val takeId: String?)
 
-    fun open(songId: String) {
-        _songId.value = songId
+/** The song another tab asks the Library to open (e.g. the one of a take in the Voice list). */
+object SongRequests {
+    private val _request = MutableStateFlow<SongRequest?>(null)
+    val request: StateFlow<SongRequest?> = _request.asStateFlow()
+
+    fun open(songId: String, takeId: String? = null) {
+        _request.value = SongRequest(songId, takeId)
     }
 
     fun done() {
-        _songId.value = null
+        _request.value = null
     }
 }

@@ -2,7 +2,6 @@
 <!-- Sharing songs, takes and recordings with a friend (packages). -->
 <resources>
     <string name="share_from">de %1$s</string>
-    <string name="share_menu">Partager avec un ami</string>
     <string name="share_title">Partager avec un ami</string>
     <string name="share_name">Votre nom (votre ami le voit)</string>
     <string name="share_takes">Prises</string>

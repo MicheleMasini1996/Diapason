@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -168,7 +169,9 @@ private fun AppRoot() {
         Box(
             Modifier
                 .fillMaxSize()
-                .padding(padding),
+                .padding(padding)
+                // The room of the bars is taken: a page that makes room for the keyboard adds only the rest.
+                .consumeWindowInsets(padding),
         ) {
             if (settingsOpen) {
                 SettingsScreen(onBack = { settingsOpen = false })

@@ -49,4 +49,23 @@ class FolderVersionsTest {
         assertEquals("bw2", library.replacementFor(library.song("bw1")!!)?.id)
         assertEquals(null, library.replacementFor(library.song("other")!!))
     }
+
+    @Test
+    fun notesWrittenOnAVersionAreFoundOnTheOthers() {
+        fun with(vararg notes: Pair<String, String>) =
+            library.copy(songs = library.songs.map { s -> s.copy(notes = notes.toMap()[s.id].orEmpty()) })
+
+        fun Library.owner(id: String) = notesOwner(song(id)!!).id
+        // None yet: each would write its own.
+        assertEquals("bw1", with().owner("bw1"))
+        val one = with("bw1" to "Capo on 2")
+        assertEquals("bw1", one.owner("bw2"))
+        assertEquals("bw1", one.owner("bw1"))
+        // Another song is not touched.
+        assertEquals("other", one.owner("other"))
+        // Two versions with notes of their own keep them.
+        val two = with("bw1" to "Capo on 2", "bw2" to "No capo")
+        assertEquals("bw1", two.owner("bw1"))
+        assertEquals("bw2", two.owner("bw2"))
+    }
 }

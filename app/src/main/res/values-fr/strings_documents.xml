@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Lyrics and chords documents (PDF, photos) and their reader. -->
 <resources>
-    <string name="docs_tab">Paroles (%1$d)</string>
     <string name="docs_add">Ajouter un PDF ou une photo</string>
+    <string name="docs_add_short">PDF ou photo</string>
     <string name="docs_empty">Ajoutez les paroles, les accords ou la partition de ce morceau : un PDF, ou la photo d\'une feuille manuscrite. Vous pouvez les lire pendant que le morceau joue, même ralenti.</string>
     <string name="docs_kind_pdf">PDF</string>
     <string name="docs_kind_photo">Photo</string>
@@ -13,6 +13,7 @@
     <string name="docs_options">Options du document</string>
     <string name="docs_rename">Renommer</string>
     <string name="docs_remove">Retirer</string>
+    <string name="docs_remove_from_song">Retirer du morceau</string>
     <string name="docs_import_failed">Ce fichier n\'est ni un PDF ni une image.</string>
     <string name="docs_back">Retour</string>
     <string name="docs_enlarge">Agrandir le texte</string>
@@ -29,6 +30,6 @@
     <string name="docs_attached">Associé à « %1$s ».</string>
     <string name="docs_from_song">%1$s · de « %2$s »</string>
     <string name="docs_delete_shared">Il disparaît aussi des autres versions de ce morceau (même titre).</string>
-    <string name="docs_shared_hint">Les versions d\'un morceau avec le même titre (ex. « Morceau - Instrumental ») partagent leurs PDF et photos.</string>
+    <string name="docs_shared_hint">Les PDF et les photos apparaissent dans toutes les versions de ce morceau.</string>
     <string name="docs_open_lyrics">Paroles et accords</string>
 </resources>

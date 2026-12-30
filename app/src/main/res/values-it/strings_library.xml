@@ -47,7 +47,7 @@
     <string name="library_section_songs">Brani (%1$d)</string>
     <string name="library_section_folders">Cartelle (%1$d)</string>
     <string name="library_importing">Importo %1$d di %2$d…</string>
-    <string name="library_search_hint">Cerca titolo, artista o note</string>
+    <string name="library_search_hint">Cerca titolo, artista o appunti</string>
     <string name="library_clear_search">Cancella ricerca</string>
     <string name="library_no_match">Nessun brano corrisponde alla ricerca o ai filtri.</string>
     <string name="library_empty_title">La tua libreria è vuota.</string>
@@ -103,13 +103,13 @@
     <string name="library_delete_folder_msg">I brani restano nella libreria: viene eliminata solo la cartella \"%1$s\".</string>
     <string name="library_edit_song">Modifica brano</string>
     <string name="library_delete_song_title">Eliminare il brano?</string>
-    <string name="library_delete_song_msg">\"%1$s\" verrà tolto dalla libreria insieme a loop, note e registrazioni. Il file originale sul telefono non viene toccato.</string>
+    <string name="library_delete_song_msg">\"%1$s\" verrà tolto dalla libreria insieme a loop, prese e appunti. Il file originale sul telefono non viene toccato.</string>
     <plurals name="library_delete_songs_title">
         <item quantity="one">Eliminare %d brano?</item>
         <item quantity="many">Eliminare %d brani?</item>
         <item quantity="other">Eliminare %d brani?</item>
     </plurals>
-    <string name="library_delete_songs_msg">Verranno tolti dalla libreria insieme a loop, note e registrazioni. I file originali sul telefono non vengono toccati.</string>
+    <string name="library_delete_songs_msg">Verranno tolti dalla libreria insieme a loop, prese e appunti. I file originali sul telefono non vengono toccati.</string>
     <string name="library_song_folders_title">Cartelle di \"%1$s\"</string>
     <plurals name="library_put_songs_in_folder">
         <item quantity="one">Metti %d brano in cartella</item>

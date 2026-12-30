@@ -228,6 +228,7 @@ class LibraryCutter(private val library: LibraryRepository) {
                     stemsFileName = stems?.name,
                     voiceVolume = song.voiceVolume,
                     baseVolume = song.baseVolume,
+                    voiceBalance = song.voiceBalance.filterKeys { it == Song.ORIGINAL_VOICE },
                     trimReviewed = true,
                 )
             }

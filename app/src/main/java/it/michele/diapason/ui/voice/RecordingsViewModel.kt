@@ -236,7 +236,7 @@ class RecordingsViewModel(app: Application) : AndroidViewModel(app) {
     fun openInLibrary(entry: VoiceEntry) {
         val song = entry.song ?: return
         stopPlayback()
-        SongRequests.open(song.id)
+        SongRequests.open(song.id, entry.take?.id)
         MainActivity.pendingTab.value = Tab.LIBRARY
     }
 

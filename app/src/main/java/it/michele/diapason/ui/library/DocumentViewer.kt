@@ -143,15 +143,7 @@ private class PdfPages(file: File) : AutoCloseable {
     /** Null if the reader was closed meanwhile (the user left the page). */
     suspend fun render(index: Int, widthPx: Int): Bitmap? = lock.withLock {
         if (closed) return@withLock null
-        withContext(Dispatchers.IO) {
-            renderer.openPage(index).use { page ->
-                val height = (widthPx * page.height.toFloat() / page.width).roundToInt()
-                Bitmap.createBitmap(widthPx, height, Bitmap.Config.ARGB_8888).also { bitmap ->
-                    bitmap.eraseColor(android.graphics.Color.WHITE) // PDFs are drawn on transparent pages
-                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                }
-            }
-        }
+        withContext(Dispatchers.IO) { renderer.openPage(index).use { it.draw(widthPx) } }
     }
 
     /** Closes after any page being drawn has finished (closing mid-draw would crash). */
@@ -165,6 +157,12 @@ private class PdfPages(file: File) : AutoCloseable {
         }
     }
 }
+
+private fun PdfRenderer.Page.draw(widthPx: Int): Bitmap =
+    Bitmap.createBitmap(widthPx, (widthPx * height.toFloat() / width).roundToInt(), Bitmap.Config.ARGB_8888).also { bitmap ->
+        bitmap.eraseColor(android.graphics.Color.WHITE) // PDFs are drawn on transparent pages
+        render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+    }
 
 /** Inverts colours: white pages become dark, easier on the eyes on a dark stage. */
 private val INVERT = ColorFilter.colorMatrix(
@@ -481,14 +479,31 @@ private fun PdfPage(pages: PdfPages, index: Int, widthPx: Int, filter: ColorFilt
 }
 
 /**
+ * How a document looks, small, to recognise it before opening it: the photo, or the first page of
+ * the PDF, [widthPx] wide. Null if the file cannot be read.
+ */
+internal suspend fun documentPreview(document: SongDocument, file: File, widthPx: Int): Bitmap? = withContext(Dispatchers.IO) {
+    runCatching {
+        if (document.isPdf) {
+            // Its own short visit to the file, so a long PDF is not measured page by page.
+            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+                PdfRenderer(descriptor).use { renderer -> renderer.openPage(0).use { it.draw(widthPx) } }
+            }
+        } else {
+            loadPicture(file, maxPixels = widthPx.toLong() * widthPx * 4)
+        }
+    }.getOrNull()
+}
+
+/**
  * A photo of a sheet, decoded at a reduced size when it is very large, and turned upright: a phone
  * saves the photo as its sensor saw it, with a note of how it was held.
  */
-private fun loadPicture(file: File): Bitmap? {
+private fun loadPicture(file: File, maxPixels: Long = MAX_PHOTO_PIXELS): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(file.path, bounds)
     var sample = 1
-    while (bounds.outWidth.toLong() * bounds.outHeight / (sample * sample) > MAX_PHOTO_PIXELS) sample *= 2
+    while (bounds.outWidth.toLong() * bounds.outHeight / (sample * sample) > maxPixels) sample *= 2
     val photo = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
     val turn = when (runCatching { ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0) }.getOrDefault(0)) {
         ExifInterface.ORIENTATION_ROTATE_90 -> 90f
@@ -509,7 +524,7 @@ private const val MAX_ZOOM = 4f
 
 /** Largest picture of a page (32 MB) and of a photo (64 MB). */
 private const val MAX_PAGE_PIXELS = 8_000_000f
-private const val MAX_PHOTO_PIXELS = 16_000_000
+private const val MAX_PHOTO_PIXELS = 16_000_000L
 private val PAGE_GAP = 8.dp
 
 /** The page counts as still this long after the last movement. */

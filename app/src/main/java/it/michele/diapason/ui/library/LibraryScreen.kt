@@ -70,6 +70,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,6 +96,7 @@ import it.michele.diapason.library.IncomingAudio
 import it.michele.diapason.library.IncomingDocuments
 import it.michele.diapason.library.Song
 import it.michele.diapason.library.SongRequests
+import it.michele.diapason.library.versionIndex
 import it.michele.diapason.ui.components.ConfirmDialog
 import it.michele.diapason.ui.components.DetailsDialog
 import it.michele.diapason.ui.components.MultiChoiceDialog
@@ -124,10 +126,11 @@ fun LibraryScreen(onOpenSettings: () -> Unit) {
     }
 
     // A song asked for by another tab.
-    val requestedSong by SongRequests.songId.collectAsStateWithLifecycle()
-    LaunchedEffect(requestedSong, library) {
-        val song = library.song(requestedSong) ?: return@LaunchedEffect
-        vm.openSong(song)
+    val request by SongRequests.request.collectAsStateWithLifecycle()
+    LaunchedEffect(request, library) {
+        val asked = request ?: return@LaunchedEffect
+        val song = library.song(asked.songId) ?: return@LaunchedEffect
+        if (asked.takeId != null) vm.openTakeOf(song, asked.takeId) else vm.openSong(song)
         SongRequests.done()
     }
 
@@ -155,6 +158,9 @@ fun LibraryScreen(onOpenSettings: () -> Unit) {
     val openFolder = library.folders.firstOrNull { it.id == folderId }
     val openDocumentId by vm.openDocumentId.collectAsStateWithLifecycle()
     val openDocument = openSong?.let { library.documentsFor(it) }?.firstOrNull { it.id == openDocumentId }
+    // What a song's page was showing, to find it the same after reading its lyrics.
+    val songPages = rememberSaveableStateHolder()
+    val notice: @Composable () -> Unit = { message?.let { MessageBar(vm, it) { d -> dialog = d } } }
     Box(Modifier.fillMaxSize()) {
         when {
             openSong != null && openDocument != null -> DocumentViewer(
@@ -163,11 +169,17 @@ fun LibraryScreen(onOpenSettings: () -> Unit) {
                 onBack = { vm.openDocument(null) },
                 onScrollSpeed = { vm.setScrollSpeed(openDocument, it) },
                 onZoom = { zoom, left -> vm.setZoom(openDocument, zoom, left) },
-                transport = { SongMiniTransport(vm.engine) },
+                transport = { ReaderTransport(vm) },
             )
             openSong != null -> {
-                BackHandler { vm.closeSong() }
-                SongScreen(vm = vm, song = openSong, onBack = vm::closeSong)
+                val back = {
+                    songPages.removeState(openSong.id)
+                    vm.closeSong()
+                }
+                BackHandler(onBack = back)
+                songPages.SaveableStateProvider(openSong.id) {
+                    SongScreen(vm, openSong, onBack = back, onFolders = { dialog = LibraryDialog.SongFolders(openSong) }, notice = notice)
+                }
             }
             openFolder != null -> {
                 BackHandler { vm.openFolder(null) }
@@ -175,38 +187,56 @@ fun LibraryScreen(onOpenSettings: () -> Unit) {
             }
             else -> LibraryHome(vm, onOpenSettings) { dialog = it }
         }
-        message?.let { m ->
-            LaunchedEffect(m) {
-                delay(if (m.putInFolder.isNotEmpty() || m.undo != null) 6_000 else 3_500)
-                vm.consumeMessage()
-            }
-            Snackbar(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(16.dp),
-                action = when {
-                    m.putInFolder.isNotEmpty() -> {
-                        {
-                            TextButton(onClick = {
-                                dialog = LibraryDialog.PutInFolders(m.putInFolder)
-                                vm.consumeMessage()
-                            }) { Text(stringResource(R.string.library_put_in_folder)) }
-                        }
-                    }
-                    m.undo != null -> {
-                        {
-                            TextButton(onClick = {
-                                m.undo.invoke()
-                                vm.consumeMessage()
-                            }) { Text(stringResource(R.string.library_undo)) }
-                        }
-                    }
-                    else -> null
-                },
-            ) { Text(m.text) }
-        }
+        // On a song's page it goes above the player, not over it.
+        if (openSong == null || openDocument != null) Box(Modifier.align(Alignment.BottomCenter)) { notice() }
     }
     LibraryDialogs(vm, dialog) { dialog = it }
+}
+
+/** Something that was just done, for a few seconds, with what can be done about it. */
+@Composable
+private fun MessageBar(vm: LibraryViewModel, message: LibraryMessage, onDialog: (LibraryDialog) -> Unit) {
+    LaunchedEffect(message) {
+        delay(if (message.putInFolder.isNotEmpty() || message.undo != null) 6_000 else 3_500)
+        vm.consumeMessage()
+    }
+    Snackbar(
+        modifier = Modifier.padding(16.dp),
+        action = when {
+            message.putInFolder.isNotEmpty() -> {
+                {
+                    TextButton(onClick = {
+                        onDialog(LibraryDialog.PutInFolders(message.putInFolder))
+                        vm.consumeMessage()
+                    }) { Text(stringResource(R.string.library_put_in_folder)) }
+                }
+            }
+            message.undo != null -> {
+                {
+                    TextButton(onClick = {
+                        message.undo.invoke()
+                        vm.consumeMessage()
+                    }) { Text(stringResource(R.string.library_undo)) }
+                }
+            }
+            else -> null
+        },
+    ) { Text(message.text) }
+}
+
+/** Under the lyrics: the player, and the recording if one is going on. */
+@Composable
+private fun ReaderTransport(vm: LibraryViewModel) {
+    val takeState by vm.takes.state.collectAsStateWithLifecycle()
+    Column {
+        if (takeState.isRecording) {
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface) {
+                RecordingLine(vm, takeState, Modifier.padding(start = 16.dp, end = 8.dp))
+            }
+        }
+        // While a take is sung over the song, the song must go straight on.
+        if (!(takeState.isRecording && takeState.recordingWithBase)) SongMiniTransport(vm.engine)
+    }
 }
 
 // --- Home: songs and folders ---
@@ -298,7 +328,7 @@ private fun LibraryHome(vm: LibraryViewModel, onOpenSettings: () -> Unit, onDial
             MiniPlayer(
                 state = player,
                 onToggle = vm.engine::togglePlay,
-                onOpen = { library.song(player.songId)?.let(vm::openSong) },
+                onOpen = { library.song(player.songId)?.let(vm::showSong) },
             )
         }
     }
@@ -918,7 +948,8 @@ private fun LibraryDialogs(vm: LibraryViewModel, dialog: LibraryDialog?, setDial
             title = stringResource(R.string.library_song_folders_title, dialog.song.title),
             items = library.folders,
             label = { it.name },
-            initiallyChecked = library.folders.filter { dialog.song.id in it.songIds }.toSet(),
+            // A folder holds a song through any of its versions.
+            initiallyChecked = library.folders.filter { library.versionIndex(it, dialog.song) >= 0 }.toSet(),
             emptyText = stringResource(R.string.library_no_folders),
             extraAction = stringResource(R.string.library_new_folder_plus) to { setDialog(LibraryDialog.NewFolderFor(listOf(dialog.song.id))) },
             onDismiss = close,

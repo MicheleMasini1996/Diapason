@@ -25,7 +25,11 @@ and describe the plan before changing anything beyond a trivial fix.
   - `library` — `LibraryRepository`: one `library.json` plus files under `filesDir/library`
     (audio, takes, recordings, waveforms, analysis caches, documents); sharing packages.
   - `ui` — screens (tuner, voice, piano, library, metronome, settings) and shared components
-    (`NoteLanesGraph` draws the notes; `RecordedNotesGraph` adds swipe, pinch and tap).
+    (`NoteLanesGraph` draws the notes; `RecordedNotesGraph` adds swipe, pinch and tap;
+    `ActionSheet` is the menu that comes up from the bottom).
+  - `ui/library` — the library. A song has one page, `SongScreen`: title, version and player
+    always in view, and four parts that take turns in the middle (`ListenTab`, `VoicesTab`,
+    `RecordTab`, `TextTab`). Its menus and dialogs are in `SongDialogs`.
 - `separation/` — pure Kotlin signal processing for the separation, testable on the PC.
 - `third_party/rubberband/` — Rubber Band Library (GPL). The app is GPL-3.0 (`NOTICE.md`).
 - Texts: `app/src/main/res/values{,-it,-fr}/strings_*.xml`. Every new text goes in all three.

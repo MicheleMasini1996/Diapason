@@ -177,8 +177,10 @@ class SharePackages(context: Context, private val library: LibraryRepository) {
     /** Builds the package for [song]; returns the zip file, ready for the share sheet. */
     suspend fun exportSong(song: Song, choice: ShareChoice, sender: String): File = withContext(Dispatchers.IO) {
         val files = LinkedHashMap<String, File>()
-        val documents = if (choice.documents) library.library.value.documentsFor(song) else emptyList()
-        val packSong = packSong(song, choice, documents, "", files)
+        val lib = library.library.value
+        val documents = if (choice.documents) lib.documentsFor(song) else emptyList()
+        // Like the documents, the notes shown with the song may be written on another version of it.
+        val packSong = packSong(song.copy(notes = lib.notesOwner(song).notes), choice, documents, "", files)
         write(PackageManifest(sender = sender.trim(), createdAt = System.currentTimeMillis(), song = packSong), files, song.title)
     }
 
@@ -453,15 +455,20 @@ class SharePackages(context: Context, private val library: LibraryRepository) {
         // The song's own singer tracks (e.g. a band's studio vocals): marked, and the original
         // voice, which holds them all, goes off.
         if (takes > 0) library.updateSong(songId) { it.withSongSingersFound() }
-        // Loops not there yet, and the friend's notes below one's own.
+        // Loops not there yet.
         library.updateSong(songId) { s ->
             val newLoops = pack.loops.filter { l -> s.loops.none { abs(it.startMs - l.startMs) < 100 && abs(it.endMs - l.endMs) < 100 } }
+            s.copy(loops = s.loops + newLoops.map { it.copy(id = LibraryRepository.newId()) })
+        }
+        // The friend's notes go below those already shown with the song; a new song keeps its own.
+        val notesOf = if (result.newSong) songId else library.library.value.let { lib -> lib.notesOwner(lib.song(songId)!!).id }
+        library.updateSong(notesOf) { s ->
             val notes = when {
                 pack.notes.isBlank() || s.notes.contains(pack.notes.trim()) -> s.notes
                 s.notes.isBlank() -> pack.notes
                 else -> s.notes.trimEnd() + "\n\n— " + sender.ifBlank { "?" } + ":\n" + pack.notes.trim()
             }
-            s.copy(loops = s.loops + newLoops.map { it.copy(id = LibraryRepository.newId()) }, notes = notes)
+            s.copy(notes = notes)
         }
         val docs = addDocuments(library.library.value.song(songId)!!, pack.documents, dir)
         return result.copy(songId = songId, songTitle = library.library.value.song(songId)?.title ?: pack.title, takes = takes, documents = docs)

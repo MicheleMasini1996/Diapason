@@ -184,7 +184,7 @@ internal fun FolderPage(vm: LibraryViewModel, folder: Folder, onDialog: (Library
             MiniPlayer(
                 state = player,
                 onToggle = vm.engine::togglePlay,
-                onOpen = { library.song(player.songId)?.let(vm::openSong) },
+                onOpen = { library.song(player.songId)?.let(vm::showSong) },
             )
         }
     }

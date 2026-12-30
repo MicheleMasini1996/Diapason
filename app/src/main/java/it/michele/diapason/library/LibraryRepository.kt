@@ -149,14 +149,15 @@ class LibraryRepository private constructor(context: Context, rootDir: File? = n
 
     suspend fun deleteSong(id: String) {
         val song = _library.value.song(id) ?: return
-        // Another version of the song (same title) keeps the lyrics and chords.
+        // Another version of the song (same title) keeps the lyrics and chords, and the notes if it
+        // has none of its own.
         val heir = _library.value.songsTitled(song.title).firstOrNull { it.id != id }
         // In folders, the newest other version takes its place: the song stays in the setlist.
         val replacement = _library.value.replacementFor(song)
         edit { lib ->
             lib.copy(
                 songs = lib.songs.filterNot { it.id == id }.map {
-                    if (it.id == heir?.id) it.copy(documents = it.documents + song.documents) else it
+                    if (it.id == heir?.id) it.copy(documents = it.documents + song.documents, notes = it.notes.ifBlank { song.notes }) else it
                 },
                 folders = lib.folders.map { f ->
                     when {

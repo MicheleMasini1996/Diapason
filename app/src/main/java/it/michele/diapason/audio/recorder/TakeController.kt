@@ -13,10 +13,12 @@ import it.michele.diapason.R
 import it.michele.diapason.audio.AudioOutputs
 import it.michele.diapason.audio.analysis.SingingCoach
 import it.michele.diapason.audio.player.PlayerEngine
+import it.michele.diapason.audio.player.SongMix
 import it.michele.diapason.data.SettingsRepository
 import it.michele.diapason.library.LibraryRepository
 import it.michele.diapason.library.Song
 import it.michele.diapason.library.Take
+import it.michele.diapason.library.nextName
 import it.michele.diapason.library.removedParts
 import it.michele.diapason.audio.player.CutSkipper
 import kotlinx.coroutines.CoroutineScope
@@ -254,7 +256,7 @@ class TakeController private constructor(context: Context) {
             library.updateSong(songId) { song ->
                 val take = Take(
                     id = LibraryRepository.newId(),
-                    name = appContext.getString(R.string.take_default_name, song.takes.size + 1),
+                    name = nextName(song.takes.map { it.name }) { appContext.getString(R.string.take_default_name, it) },
                     fileName = result.file.name,
                     createdAt = System.currentTimeMillis(),
                     durationMs = result.durationMs,
@@ -284,6 +286,8 @@ class TakeController private constructor(context: Context) {
         holding = false
         if (withBase && take.withBase) {
             if (!engine.setVoiceOn(song, take.id, true)) return
+            // Asked for with the base, also where only the voices were heard.
+            if (engine.state.value.baseVolume <= 0f) engine.setMix(song, SongMix.ALL)
             // Where the kept part of the take begins, in the song.
             engine.seekTo((take.songPositionMs + (take.trimStartMs - take.syncOffsetMs) * take.speed).toLong().coerceAtLeast(0))
             baseStarted = false

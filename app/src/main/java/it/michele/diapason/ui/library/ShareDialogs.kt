@@ -61,7 +61,13 @@ import kotlinx.coroutines.withContext
  * loops and notes. The package then goes through Android's share sheet (WhatsApp, Telegram…).
  */
 @Composable
-internal fun ShareSongDialog(vm: LibraryViewModel, song: Song, onDismiss: () -> Unit) {
+internal fun ShareSongDialog(
+    vm: LibraryViewModel,
+    song: Song,
+    onDismiss: () -> Unit,
+    /** The take the user asked to send: the only one ticked at first. */
+    onlyTake: String? = null,
+) {
     val context = LocalContext.current
     val library by vm.library.collectAsStateWithLifecycle()
     val savedName by vm.shareName.collectAsStateWithLifecycle()
@@ -70,7 +76,7 @@ internal fun ShareSongDialog(vm: LibraryViewModel, song: Song, onDismiss: () -> 
     val takes = remember(song) { song.takes.sortedBy { it.createdAt } }
 
     var name by remember(savedName) { mutableStateOf(savedName) }
-    var chosen by remember(song.id) { mutableStateOf(takes.map { it.id }.toSet()) }
+    var chosen by remember(song.id) { mutableStateOf(if (onlyTake != null) setOf(onlyTake) else takes.map { it.id }.toSet()) }
     var withDocuments by remember { mutableStateOf(true) }
     var withBase by remember { mutableStateOf(true) }
     var withStems by remember { mutableStateOf(false) }
@@ -93,7 +99,7 @@ internal fun ShareSongDialog(vm: LibraryViewModel, song: Song, onDismiss: () -> 
             (if (withBase) s["base"] ?: 0L else 0L) +
             (if (withStems) s["stems"] ?: 0L else 0L)
     }
-    val hasLoops = song.loops.isNotEmpty() || song.notes.isNotBlank()
+    val hasLoops = song.loops.isNotEmpty() || library.notesOwner(song).notes.isNotBlank()
     val somethingChosen = chosen.isNotEmpty() || (withDocuments && documents.isNotEmpty()) || withBase || withStems
 
     AlertDialog(

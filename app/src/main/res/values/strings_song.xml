@@ -3,14 +3,32 @@
 <resources>
     <!-- Top bar -->
     <string name="song_back_to_library">Back to library</string>
-    <string name="song_options">Options</string>
-    <string name="song_menu_edit">Edit title and artist</string>
-    <string name="song_menu_delete">Delete song</string>
+    <string name="song_options">Song options</string>
+    <string name="song_tab_listen">Listen</string>
+    <string name="song_tab_voices">Voices</string>
+    <string name="song_tab_record">Record</string>
+    <string name="song_tab_text">Lyrics</string>
+    <string name="song_edit_info">Title, artist and date</string>
+    <string name="song_in_no_folder">In no folder</string>
+    <string name="song_cut_or_split">Cut or split…</string>
+    <string name="song_delete_menu">Delete…</string>
+    <string name="send_menu">Send…</string>
+    <string name="send_title">Send %1$s</string>
+    <string name="send_file">Audio file</string>
+    <string name="send_file_hint">For WhatsApp, e-mail and other apps</string>
+    <string name="send_friend">To a friend with Diapason</string>
+    <string name="send_friend_hint">Also with loops, takes, lyrics and notes</string>
+    <string name="send_take_friend_hint">It arrives inside the song, in its place</string>
+    <string name="song_version">Version</string>
+    <string name="song_version_place">%1$d of %2$d</string>
+    <string name="song_versions_of">Versions of %1$s</string>
+    <string name="song_versions_hint">The same song on different days</string>
+    <plurals name="song_loops_count">
+        <item quantity="one">%d loop</item>
+        <item quantity="other">%d loops</item>
+    </plurals>
 
     <!-- Tabs -->
-    <string name="song_tab_loops">Loops (%1$d)</string>
-    <string name="song_tab_takes">Takes (%1$d)</string>
-    <string name="song_tab_notes">Notes</string>
 
     <!-- Dialogs -->
     <string name="song_edit_title">Edit song</string>
@@ -26,11 +44,9 @@
     <string name="song_delete_take_message">\"%1$s\" will be deleted for good.</string>
 
     <!-- Voice/backing separation -->
-    <string name="song_sep_title">Voice and backing</string>
+    <string name="song_sep_title">Voice and backing are still together</string>
     <string name="song_sep_delete">Delete separation</string>
     <string name="song_sep_background">Fastest with this page open. You can also use other apps or turn off the screen, but the separation may slow down.</string>
-    <string name="song_stem_voice">Voice</string>
-    <string name="song_stem_voices">Voices</string>
     <string name="song_stem_backing">Backing</string>
     <string name="song_mix_all">All</string>
     <string name="song_mix_backing_only">Backing only</string>
@@ -45,15 +61,16 @@
     <string name="song_sep_cost_no_duration">It takes about twice the length of the song and about %1$d MB per minute of music. Best with the phone charging.</string>
     <string name="song_sep_delete_title">Delete the separation?</string>
     <string name="song_sep_delete_message">This frees %1$d MB. The original song stays; you can separate it again whenever you like.</string>
+    <string name="song_loops">Saved loops</string>
 
     <!-- Loop A–B -->
-    <string name="song_loop_hint">Tap A at the start and B at the end of the passage to repeat. Tap them again to remove them.</string>
     <string name="song_loop_press_b">tap B</string>
     <string name="song_loop_clear">Clear</string>
-    <string name="song_loops_empty">No saved loops. Set A and B, then tap the disk icon to save the passage with a name (e.g. \"Chorus\").</string>
+    <string name="song_loops_empty">None. In the player, tap A at the start and B at the end of the passage, then Save.</string>
+    <string name="song_loop_press_a">tap A</string>
+    <string name="song_loop_repeat">Repeat the passage</string>
     <string name="song_loop_options">Loop options</string>
     <string name="song_rename">Rename</string>
-    <string name="song_share">Share the audio</string>
     <string name="song_delete">Delete</string>
 
     <!-- Takes -->
@@ -61,24 +78,29 @@
     <string name="song_headphones_hint">Use headphones: that way the microphone only hears your voice.</string>
     <string name="song_record_voice_only_hint">Records only your voice.</string>
     <string name="song_mic_permission_needed">Microphone permission is needed to record.</string>
-    <string name="song_takes_empty">No takes yet. Record yourself while you sing or play, then listen back alone or over the backing.</string>
+    <string name="song_takes">Takes</string>
+    <string name="song_takes_empty">None yet. Record yourself while you sing or play, then listen back alone or over the backing.</string>
     <string name="song_record">Record</string>
-    <string name="song_stop_recording">Stop recording</string>
     <string name="song_recording_elapsed">Recording… %1$s</string>
     <string name="song_recording_with_backing">with the backing</string>
     <string name="song_recording_voice_only">voice only</string>
     <string name="song_take_options">Take options</string>
+    <string name="take_score">Score %1$s</string>
+    <string name="take_over_backing">over the backing</string>
+    <string name="take_open">open</string>
+    <string name="take_closed">closed</string>
     <!-- %1$d = speed of the backing in percent -->
     <string name="song_take_backing_speed">backing %1$d%%</string>
     <string name="song_listen">Listen</string>
     <string name="song_with_backing">With backing</string>
-    <string name="song_voice_sync">Voice sync: %1$d ms</string>
+    <string name="song_voice_sync">Voice sync: %1$d ms</string>
     <string name="song_voice_earlier">Voice earlier</string>
     <string name="song_voice_later">Voice later</string>
+    <string name="song_notes">Notes</string>
 
     <!-- Notes -->
     <string name="song_notes_placeholder">Notes, chords, lyrics…</string>
-    <string name="song_notes_autosave">Notes save automatically.</string>
+    <string name="song_notes_autosave">Saved automatically.</string>
 
     <!-- Player controls -->
     <string name="player_back_5s">Back 5 seconds</string>
@@ -87,15 +109,13 @@
     <string name="player_pause">Pause</string>
     <string name="player_percent">%1$d%%</string>
     <string name="player_speed">Speed</string>
-    <string name="player_speed_slower">slower, same notes</string>
-    <string name="player_speed_faster">faster, same notes</string>
     <string name="player_original">original</string>
     <string name="player_key">Key</string>
     <!-- %1$s = signed number of semitones, e.g. "+2" -->
-    <string name="player_semitones">%1$s st</string>
-    <string name="player_key_higher">higher, same speed</string>
-    <string name="player_key_lower">lower, same speed</string>
-    <string name="player_fine_only">fine tuning only</string>
+    <plurals name="player_semitones">
+        <item quantity="one">%1$s semitone</item>
+        <item quantity="other">%1$s semitones</item>
+    </plurals>
     <string name="player_fine_tuning">Fine tuning</string>
     <!-- %1$s = signed number of cents, e.g. "+5" -->
     <plurals name="player_cents">
@@ -111,15 +131,18 @@
     <string name="song_voice_notes">Notes of the voice</string>
     <string name="song_voice_notes_reading">Reading the notes of the voice…</string>
     <string name="song_voice_notes_none">No sung notes found in the voice.</string>
-    <string name="song_versions">Versions</string>
     <string name="voice_heard">Voices heard</string>
     <string name="voice_original">Original</string>
+    <string name="voice_volume">Volume</string>
+    <string name="voice_score">Score</string>
+    <string name="voice_volume_of">Volume: %1$s</string>
+    <string name="voice_show_all">Show all (%1$d)</string>
+    <string name="song_notes_of">Sung notes: %1$s</string>
     <string name="voice_too_many">Up to %1$d takes at once: turn one off first.</string>
-    <string name="voice_balance">Each voice</string>
-    <string name="voice_focus">Score and notes: %1$s · tap a name to change</string>
-    <string name="take_song_singer">Singer of the song</string>
+    <string name="take_song_singer">Is a singer of the song</string>
+    <string name="take_song_singer_hint">So they are not heard twice with the Original voice</string>
     <string name="voice_singers_hint">The Original voice holds all the singers together: it goes off when a singer comes on, and they go off when it comes on.</string>
-    <string name="voice_singer_tip">Still hearing that singer? The Original voice holds all of them. If the take is one of the song\'s singers, tick \"Singer of the song\" in its ⋮ menu.</string>
+    <string name="voice_singer_tip">Still hearing that singer? The Original voice holds all of them. If the take is one of the song\'s singers, tick \"Is a singer of the song\" in its ⋮ menu.</string>
     <string name="voice_preparing">Preparing the take…</string>
     <string name="score_working">Working out the score…</string>
     <string name="score_too_little">Too little singing to give a score.</string>

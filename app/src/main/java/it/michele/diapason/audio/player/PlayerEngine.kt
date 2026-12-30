@@ -59,6 +59,9 @@ data class LoopRange(val startMs: Long, val endMs: Long) {
     }
 }
 
+/** What is heard of a song: the voices over the base, or one of the two. */
+enum class SongMix { ALL, BASE_ONLY, VOICES_ONLY }
+
 data class PlayerUiState(
     val songId: String? = null,
     val title: String = "",
@@ -71,7 +74,11 @@ data class PlayerUiState(
     val cents: Int = 0,
     /** The song plays from its separated voice/base file, mixed with these volumes. */
     val hasStems: Boolean = false,
-    /** Volume of all the voices together, and of the base (the whole song when not separated). */
+    /**
+     * Volume of the voices together: 1, or 0 while only the base is heard (each voice has its own
+     * in [voiceBalance]; a recording sets here how loud its guide is). And volume of the base (the
+     * whole song when not separated).
+     */
     val voiceVolume: Float = 1f,
     val baseVolume: Float = 1f,
     /**
@@ -79,8 +86,10 @@ data class PlayerUiState(
      * original one and takes sung over the base, as layers.
      */
     val voices: List<String> = listOf(Song.ORIGINAL_VOICE),
-    /** Each voice's own volume against the others; missing = full. */
+    /** Each voice's own volume; missing = full. */
     val voiceBalance: Map<String, Float> = emptyMap(),
+    /** The voice picked to see its score and notes, heard or not (null: see [focusVoice]). */
+    val followed: String? = null,
     /** A take turned on is being prepared (a second or two). */
     val voiceLoading: Boolean = false,
     /** The useful part of the song (0 = from the start / to the end): playback stays inside. */
@@ -104,12 +113,66 @@ data class PlayerUiState(
     val heardVoices: List<String> get() = if (hasStems) voices else voiceTakeIds
 
     /**
-     * The voice the score and the notes graph follow: the last one turned on or chosen, among
-     * those really heard (a voice at 0 % is skipped, its notes would not match the sound).
+     * The voice the score and the notes graph follow: the one picked, else the last one turned on
+     * among those really heard (a voice at 0 % is skipped, its notes would not match the sound).
      */
-    val focusVoice: String? get() = heardVoices.lastOrNull { balanceOf(it) > 0f } ?: heardVoices.lastOrNull()
+    val focusVoice: String?
+        get() = followed?.takeIf { hasStems || it != Song.ORIGINAL_VOICE }
+            ?: heardVoices.lastOrNull { balanceOf(it) > 0f }
+            ?: heardVoices.lastOrNull()
 
     fun balanceOf(voice: String): Float = voiceBalance[voice] ?: 1f
+
+    /** The voices on that make a sound: none while only the base is heard. */
+    val audibleVoices: List<String> get() = if (voiceVolume > 0f) heardVoices.filter { balanceOf(it) > 0f } else emptyList()
+
+    /** What is heard, whichever way the volumes got there. */
+    val mix: SongMix
+        get() = when {
+            audibleVoices.isEmpty() -> SongMix.BASE_ONLY
+            baseVolume <= 0f -> SongMix.VOICES_ONLY
+            else -> SongMix.ALL
+        }
+
+    /**
+     * The same voices on, with [mix] heard. What was asked for always makes a sound: a base that
+     * was off comes back at [base], and if every voice on is at 0 % the last one goes to full.
+     */
+    fun withMix(mix: SongMix, base: Float = 1f): PlayerUiState {
+        val baseOn = if (baseVolume > 0f) baseVolume else base
+        if (mix == SongMix.BASE_ONLY) return copy(voiceVolume = 0f, baseVolume = baseOn)
+        val silent = heardVoices.lastOrNull()?.takeIf { heardVoices.none { v -> balanceOf(v) > 0f } }
+        return copy(
+            voiceVolume = 1f,
+            baseVolume = if (mix == SongMix.VOICES_ONLY) 0f else baseOn,
+            voiceBalance = if (silent != null) voiceBalance + (silent to 1f) else voiceBalance,
+        )
+    }
+
+    /**
+     * [voice] turned on or off. Turned on, it goes on top of the others, comes into focus and is
+     * always heard: at full volume if it was at 0 %. The voices [excluded] go off, and so do the
+     * others if only the base was heard: their ticks looked off, they must not come back by surprise.
+     */
+    fun withVoice(voice: String, on: Boolean, excluded: Set<String> = emptySet()): PlayerUiState {
+        if (!on) return copy(voices = voices - voice, followed = followed.takeIf { it != voice })
+        val silent = if (voiceVolume > 0f) emptyList() else heardVoices
+        return copy(
+            voices = voices - excluded - silent.toSet() - voice + voice,
+            voiceVolume = 1f,
+            voiceBalance = if (balanceOf(voice) > 0f) voiceBalance else voiceBalance + (voice to 1f),
+            followed = null,
+        )
+    }
+
+    /** The volume at which the [guide] voices of a recording are heard now (the loudest one's); full if they are silent. */
+    fun guideVolume(guide: List<String>): Float = guide.maxOfOrNull(::balanceOf)?.takeIf { it > 0f } ?: 1f
+
+    /** The volumes of the [guide] voices against each other: the loudest at full, none silent. */
+    fun guideBalance(guide: List<String>): Map<String, Float> {
+        val loudest = guideVolume(guide)
+        return guide.associateWith { voice -> balanceOf(voice).takeIf { it > 0f }?.div(loudest) ?: 1f }
+    }
 }
 
 /**
@@ -250,18 +313,19 @@ class PlayerEngine private constructor(context: Context) {
             semitones = song.semitones,
             cents = song.cents,
             hasStems = stems != null,
-            voiceVolume = song.voiceVolume,
+            voiceVolume = if (song.voiceVolume > 0f) 1f else 0f,
             baseVolume = song.baseVolume,
             voices = song.voices.filter { id -> id == Song.ORIGINAL_VOICE || song.takes.any { it.id == id && it.withBase } }.let { heard ->
                 // A singer heard (e.g. marked as one while the song was closed): not the original voice too.
                 if (heard.any { id -> song.takes.any { it.id == id && it.songSinger } }) heard - Song.ORIGINAL_VOICE else heard
             },
-            voiceBalance = song.voiceBalance,
+            voiceBalance = song.ownVoiceVolumes,
             trimStartMs = song.trimStartMs,
             trimEndMs = song.trimEndMs,
             cuts = song.cuts,
         )
         mixOverride = null
+        baseBefore = null
         preparedIds = emptySet()
         trimCache()
         applyMix()
@@ -296,11 +360,30 @@ class PlayerEngine private constructor(context: Context) {
         if (wasPlaying) player.play()
     }
 
-    /** Mixer of a separated song: volumes 0..1. */
-    fun setStemVolumes(voice: Float, base: Float) {
-        val v = voice.coerceIn(0f, 1f)
-        val b = base.coerceIn(0f, 1f)
-        _state.update { it.copy(voiceVolume = v, baseVolume = b) }
+    /** The base's volume before only the voices were heard, to put it back (null: full). */
+    private var baseBefore: Float? = null
+
+    /**
+     * Hears the voices over the base, or one of the two. With no voice on, the original one comes
+     * on (in a song not separated, the newest take): asking for the voice always gives one.
+     */
+    fun setMix(song: Song, mix: SongMix) {
+        if (_state.value.songId != song.id) open(song)
+        if (mix != SongMix.BASE_ONLY && _state.value.heardVoices.isEmpty()) {
+            val voice = if (_state.value.hasStems) Song.ORIGINAL_VOICE else song.takes.filter { it.withBase }.maxByOrNull { it.createdAt }?.id
+            if (voice != null) setVoiceOn(song, voice, true)
+        }
+        val base = _state.value.baseVolume.takeIf { it > 0f } ?: baseBefore
+        _state.update { it.withMix(mix, base ?: 1f) }
+        baseBefore = base.takeIf { mix == SongMix.VOICES_ONLY }
+        applyMix()
+        persistSongSettings()
+    }
+
+    /** The base's volume, 0..1. */
+    fun setBaseVolume(volume: Float) {
+        baseBefore = null
+        _state.update { it.copy(baseVolume = volume.coerceIn(0f, 1f)) }
         applyMix()
         persistSongSettings()
     }
@@ -318,7 +401,7 @@ class PlayerEngine private constructor(context: Context) {
     /** While recording with guide voices: the user's own mix, to put back and to save. */
     private var mixOverride: MixSnapshot? = null
 
-    data class MixSnapshot(val voices: List<String>, val voiceVolume: Float, val baseVolume: Float)
+    data class MixSnapshot(val voices: List<String>, val voiceVolume: Float, val baseVolume: Float, val voiceBalance: Map<String, Float>)
 
     /**
      * Turns [voice] (a take's id, or [Song.ORIGINAL_VOICE]) on or off over the base. A voice turned
@@ -329,17 +412,16 @@ class PlayerEngine private constructor(context: Context) {
         if (_state.value.songId != song.id) open(song)
         if (on) {
             val take = song.takes.firstOrNull { it.id == voice }
-            val s = _state.value
-            if (take != null && voice !in s.voices && s.voiceTakeIds.size >= MAX_TAKES_HEARD) {
+            // The original voice holds all the song's singers: never heard together with one of them.
+            val next = _state.value.withVoice(voice, true, excluded = song.voicesExcludedBy(voice))
+            if (take != null && next.voiceTakeIds.size > MAX_TAKES_HEARD) {
                 _state.update { it.copy(error = appContext.getString(R.string.voice_too_many, MAX_TAKES_HEARD)) }
                 return false
             }
-            // The original voice holds all the song's singers: never heard together with one of them.
-            val drop = song.voicesExcludedBy(voice)
-            _state.update { it.copy(voices = it.voices - drop - voice + voice) }
+            _state.value = next
             take?.let(::loadTakeVoice)
         } else {
-            _state.update { it.copy(voices = it.voices - voice) }
+            _state.update { it.withVoice(voice, false) }
         }
         trimCache()
         applyMix()
@@ -360,30 +442,35 @@ class PlayerEngine private constructor(context: Context) {
         persistSongSettings()
     }
 
-    /** Makes [voice] (already heard) the one the score and the notes graph follow. */
+    /** Makes [voice] the one the score and the notes graph follow, whether it is heard or not. */
     fun focusOn(voice: String) {
-        if (voice !in _state.value.voices) return
-        _state.update { it.copy(voices = it.voices - voice + voice) }
+        // Among the voices on, the last one is in focus: so it still is when the song is opened again.
+        _state.update { it.copy(voices = if (voice in it.voices) it.voices - voice + voice else it.voices, followed = voice) }
         persistSongSettings()
     }
 
-    /** Sets [voice]'s own volume (0..1), to balance it against the other voices. */
+    /** Sets [voice]'s own volume (0..1). */
     fun setVoiceBalance(voice: String, volume: Float) {
         _state.update { it.copy(voiceBalance = it.voiceBalance + (voice to volume.coerceIn(0f, 1f))) }
         applyMix()
         persistSongSettings()
     }
 
-    fun mixSnapshot() = _state.value.let { MixSnapshot(it.voices, it.voiceVolume, it.baseVolume) }
+    private fun mixSnapshot() = _state.value.let { MixSnapshot(it.voices, it.voiceVolume, it.baseVolume, it.voiceBalance) }
 
     /**
-     * A mix for the time of a recording: the guide [voices] (each with its own balance) at
-     * [voiceVolume], over the base at [baseVolume]. Heard at once, never saved; [restoreMix] puts
+     * A mix for the time of a recording: the guide [voices] at [voiceVolume], balanced as in the
+     * user's own mix, over the base at [baseVolume]. Heard at once, never saved; [restoreMix] puts
      * the user's mix back.
      */
     fun setTemporaryMix(song: Song, voices: List<String>, voiceVolume: Float, baseVolume: Float) {
         if (mixOverride == null) mixOverride = mixSnapshot()
-        _state.update { it.copy(voices = voices, voiceVolume = voiceVolume.coerceIn(0f, 1f), baseVolume = baseVolume.coerceIn(0f, 1f)) }
+        _state.update {
+            it.copy(
+                voices = voices, voiceVolume = voiceVolume.coerceIn(0f, 1f), baseVolume = baseVolume.coerceIn(0f, 1f),
+                voiceBalance = it.voiceBalance + it.guideBalance(voices),
+            )
+        }
         song.takes.filter { it.id in voices }.forEach(::loadTakeVoice)
         applyMix()
     }
@@ -391,7 +478,7 @@ class PlayerEngine private constructor(context: Context) {
     fun restoreMix() {
         val saved = mixOverride ?: return
         mixOverride = null
-        _state.update { it.copy(voices = saved.voices, voiceVolume = saved.voiceVolume, baseVolume = saved.baseVolume) }
+        _state.update { it.copy(voices = saved.voices, voiceVolume = saved.voiceVolume, baseVolume = saved.baseVolume, voiceBalance = saved.voiceBalance) }
         trimCache()
         applyMix()
     }
@@ -422,8 +509,8 @@ class PlayerEngine private constructor(context: Context) {
         takeVoices.remove(takeId)
         loading.remove(takeId)?.cancel()
         preparedIds = preparedIds - takeId
-        _state.update { it.copy(voices = it.voices - takeId, voiceBalance = it.voiceBalance - takeId) }
-        mixOverride = mixOverride?.let { it.copy(voices = it.voices - takeId) }
+        _state.update { it.withVoice(takeId, false).copy(voiceBalance = it.voiceBalance - takeId) }
+        mixOverride = mixOverride?.let { it.copy(voices = it.voices - takeId, voiceBalance = it.voiceBalance - takeId) }
         applyMix()
     }
 
@@ -609,11 +696,11 @@ class PlayerEngine private constructor(context: Context) {
             val s = _state.value
             val id = s.songId ?: return@launch
             // During a recording with guide voices, the user's own mix is what gets saved.
-            val mix = mixOverride ?: MixSnapshot(s.voices, s.voiceVolume, s.baseVolume)
+            val mix = mixOverride ?: mixSnapshot()
             library.updateSong(id) {
                 it.copy(
                     speed = s.speed, semitones = s.semitones, cents = s.cents,
-                    voiceVolume = mix.voiceVolume, baseVolume = mix.baseVolume, voices = mix.voices, voiceBalance = s.voiceBalance,
+                    voiceVolume = mix.voiceVolume, baseVolume = mix.baseVolume, voices = mix.voices, voiceBalance = mix.voiceBalance,
                 )
             }
         }

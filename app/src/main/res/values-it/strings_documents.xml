@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Lyrics and chords documents (PDF, photos) and their reader. -->
 <resources>
-    <string name="docs_tab">Testo (%1$d)</string>
     <string name="docs_add">Aggiungi PDF o foto</string>
+    <string name="docs_add_short">PDF o foto</string>
     <string name="docs_empty">Aggiungi testo, accordi o spartito di questo brano: un PDF, oppure la foto di un foglio scritto a mano. Puoi leggerli mentre il brano suona, anche rallentato.</string>
     <string name="docs_kind_pdf">PDF</string>
     <string name="docs_kind_photo">Foto</string>
@@ -13,6 +13,7 @@
     <string name="docs_options">Opzioni documento</string>
     <string name="docs_rename">Rinomina</string>
     <string name="docs_remove">Togli</string>
+    <string name="docs_remove_from_song">Togli dal brano</string>
     <string name="docs_import_failed">Questo file non è un PDF né una foto.</string>
     <string name="docs_back">Indietro</string>
     <string name="docs_enlarge">Ingrandisci il testo</string>
@@ -29,6 +30,6 @@
     <string name="docs_attached">Collegato a \"%1$s\".</string>
     <string name="docs_from_song">%1$s · da \"%2$s\"</string>
     <string name="docs_delete_shared">Sparisce anche dalle altre versioni di questo brano (stesso titolo).</string>
-    <string name="docs_shared_hint">Le versioni di un brano con lo stesso titolo (es. \"Brano - Instrumental\") condividono PDF e foto.</string>
+    <string name="docs_shared_hint">PDF e foto si vedono in tutte le versioni di questo brano.</string>
     <string name="docs_open_lyrics">Testo e accordi</string>
 </resources>

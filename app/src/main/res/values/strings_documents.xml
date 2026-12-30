@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Lyrics and chords documents (PDF, photos) and their reader. -->
 <resources>
-    <string name="docs_tab">Lyrics (%1$d)</string>
     <string name="docs_add">Add PDF or photo</string>
+    <string name="docs_add_short">PDF or photo</string>
     <string name="docs_empty">Add the lyrics, chords or score of this song: a PDF, or a photo of a handwritten sheet. You can read them while the song plays, even slowed down.</string>
     <string name="docs_kind_pdf">PDF</string>
     <string name="docs_kind_photo">Photo</string>
@@ -13,6 +13,7 @@
     <string name="docs_options">Document options</string>
     <string name="docs_rename">Rename</string>
     <string name="docs_remove">Remove</string>
+    <string name="docs_remove_from_song">Remove from the song</string>
     <string name="docs_import_failed">This file is not a PDF or a picture.</string>
     <string name="docs_back">Back</string>
     <string name="docs_enlarge">Enlarge the text</string>
@@ -29,6 +30,6 @@
     <string name="docs_attached">Attached to \"%1$s\".</string>
     <string name="docs_from_song">%1$s · from \"%2$s\"</string>
     <string name="docs_delete_shared">It also disappears from the other versions of this song (same title).</string>
-    <string name="docs_shared_hint">Versions of a song with the same title (e.g. \"Song - Instrumental\") share their PDFs and photos.</string>
+    <string name="docs_shared_hint">PDFs and photos show on every version of this song.</string>
     <string name="docs_open_lyrics">Lyrics and chords</string>
 </resources>

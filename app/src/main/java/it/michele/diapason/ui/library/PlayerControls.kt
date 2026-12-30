@@ -1,13 +1,12 @@
 package it.michele.diapason.ui.library
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,62 +14,191 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Forward5
-import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Replay5
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedIconButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.michele.diapason.R
-import it.michele.diapason.library.Cuts
-import it.michele.diapason.library.TrimRange
+import it.michele.diapason.audio.player.LoopRange
 import it.michele.diapason.audio.player.PlayerEngine
 import it.michele.diapason.audio.player.PlayerUiState
+import it.michele.diapason.library.Cuts
+import it.michele.diapason.library.SavedLoop
+import it.michele.diapason.library.Song
+import it.michele.diapason.library.TrimRange
+import it.michele.diapason.library.removedParts
 import it.michele.diapason.ui.components.formatTime
+import it.michele.diapason.ui.components.formatTimePrecise
 import it.michele.diapason.ui.theme.Palette
-import kotlin.math.abs
+import kotlinx.coroutines.delay
 import kotlin.math.max
-import kotlin.math.roundToInt
+
+/**
+ * The player at the bottom of a song's page, in reach from all its parts: the passage that
+ * repeats, the song "picture" to move through, play and the A/B markers.
+ */
+@Composable
+internal fun SongPlayer(
+    engine: PlayerEngine,
+    song: Song,
+    state: PlayerUiState,
+    peaks: FloatArray?,
+    durationMs: Long,
+    onSaveLoop: (LoopRange) -> Unit,
+    modifier: Modifier = Modifier,
+    /** False while a take is being sung over the song: moving the song would spoil the take. */
+    enabled: Boolean = true,
+    /** Above the controls: the recording going on, when the page is not at the part that shows it. */
+    top: @Composable () -> Unit = {},
+) {
+    // Asked for ~30 times a second, and read only here: the rest of the page is not drawn again.
+    val position by produceState(0L, song.id) {
+        while (true) {
+            value = engine.positionMs
+            delay(33)
+        }
+    }
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = modifier.fillMaxWidth()) {
+        Column {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                state.error?.let { ErrorLine(it, onClick = engine::consumeError) }
+                top()
+                if (state.loopA != null || state.loopB != null) {
+                    LoopLine(state, song.loops, enabled, onToggle = engine::setLoopEnabled, onSave = onSaveLoop, onClear = engine::clearLoop)
+                }
+                WaveformBar(
+                    peaks = peaks,
+                    positionMs = position,
+                    durationMs = durationMs,
+                    loopA = state.loopA,
+                    loopB = state.loopB,
+                    loopActive = state.loop != null,
+                    onSeek = engine::seekTo,
+                    enabled = enabled,
+                    removed = remember(song, durationMs) { song.removedParts(durationMs) },
+                )
+                TimeRow(position, durationMs)
+                TransportRow(
+                    state = state,
+                    enabled = enabled,
+                    onToggle = engine::togglePlay,
+                    onBack = { engine.seekBy(-5_000) },
+                    onForward = { engine.seekBy(5_000) },
+                    onA = engine::toggleLoopA,
+                    onB = engine::toggleLoopB,
+                )
+            }
+        }
+    }
+}
+
+/** Something went wrong in the player: a tap closes the message. */
+@Composable
+private fun ErrorLine(text: String, onClick: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp)
+            .clickable(onClick = onClick),
+    ) { Text(text, modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer) }
+}
+
+/** The passage that repeats: on or off, its name and place, Save if it is not a saved one, Clear. */
+@Composable
+private fun LoopLine(
+    state: PlayerUiState,
+    loops: List<SavedLoop>,
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+    onSave: (LoopRange) -> Unit,
+    onClear: () -> Unit,
+) {
+    val a = state.loopA
+    val b = state.loopB
+    val saved = loops.firstOrNull { it.startMs == a && it.endMs == b }
+    val color = if (state.loop != null) Palette.Accent else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(40.dp)) {
+        if (a != null && b != null) {
+            // Off, the song goes on past B, and A and B stay where they are.
+            val repeat = stringResource(R.string.song_loop_repeat)
+            Switch(
+                checked = state.loopEnabled,
+                onCheckedChange = onToggle,
+                enabled = enabled,
+                modifier = Modifier
+                    .width(40.dp)
+                    .scale(0.7f)
+                    .semantics { contentDescription = repeat },
+            )
+        } else {
+            Icon(Icons.Outlined.Repeat, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
+        }
+        Row(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+            val style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")
+            if (saved != null) {
+                Text(saved.name, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text("  ${loopTimes(saved)}", style = style, color = color, maxLines = 1)
+            } else {
+                val start = a?.let(::formatTimePrecise) ?: stringResource(R.string.song_loop_press_a)
+                val end = b?.let(::formatTimePrecise) ?: stringResource(R.string.song_loop_press_b)
+                Text("$start → $end", style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (a != null && b != null && saved == null) {
+            TextButton(onClick = { onSave(LoopRange(a, b)) }, enabled = enabled) { Text(stringResource(R.string.common_save)) }
+        }
+        TextButton(onClick = onClear, enabled = enabled) { Text(stringResource(R.string.song_loop_clear)) }
+    }
+}
+
+/** "0:58 – 1:24". */
+internal fun loopTimes(loop: SavedLoop): String = "${formatTime(loop.startMs)} – ${formatTime(loop.endMs)}"
 
 /**
  * The song "picture" with the play position, the loop region and A/B markers.
  * Tap to jump, drag to scrub.
  */
 @Composable
-fun WaveformBar(
+private fun WaveformBar(
     peaks: FloatArray?,
     positionMs: Long,
     durationMs: Long,
@@ -78,9 +206,9 @@ fun WaveformBar(
     loopB: Long?,
     loopActive: Boolean,
     onSeek: (Long) -> Unit,
-    modifier: Modifier = Modifier,
+    enabled: Boolean,
     /** Parts skipped while playing (soft cuts): drawn faded. */
-    removed: List<TrimRange> = emptyList(),
+    removed: List<TrimRange>,
 ) {
     var dragMs by remember { mutableStateOf<Long?>(null) }
     val shownPosition = dragMs ?: positionMs
@@ -91,15 +219,16 @@ fun WaveformBar(
     fun msAt(x: Float, width: Float) = (x / width).coerceIn(0f, 1f).let { (it * durationMs).toLong() }
 
     Canvas(
-        modifier
+        Modifier
             .fillMaxWidth()
-            .height(88.dp)
-            .pointerInput(durationMs) {
-                if (durationMs <= 0) return@pointerInput
+            .height(44.dp)
+            .pointerInput(durationMs, enabled) {
+                if (durationMs <= 0 || !enabled) return@pointerInput
                 detectTapGestures { onSeek(msAt(it.x, size.width.toFloat())) }
             }
-            .pointerInput(durationMs) {
-                if (durationMs <= 0) return@pointerInput
+            .pointerInput(durationMs, enabled) {
+                dragMs = null
+                if (durationMs <= 0 || !enabled) return@pointerInput
                 detectHorizontalDragGestures(
                     onDragStart = { dragMs = msAt(it.x, size.width.toFloat()) },
                     onDragEnd = { dragMs?.let(onSeek); dragMs = null },
@@ -137,7 +266,7 @@ fun WaveformBar(
             } else {
                 0.08f
             }
-            val barH = max(2.dp.toPx(), amplitude * (h - 8.dp.toPx()))
+            val barH = max(2.dp.toPx(), amplitude * (h - 6.dp.toPx()))
             val skipped = removed.isNotEmpty() && Cuts.isRemoved(((i + 0.5f) / bars * durationMs).toLong(), removed)
             drawRoundRect(
                 color = (if (x < playX) played else unplayed).let { if (skipped) it.copy(alpha = 0.2f) else it },
@@ -159,17 +288,19 @@ fun WaveformBar(
 }
 
 @Composable
-fun TimeRow(positionMs: Long, durationMs: Long) {
+private fun TimeRow(positionMs: Long, durationMs: Long) {
+    val style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
     Row(Modifier.fillMaxWidth()) {
-        Text(formatTime(positionMs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(formatTime(positionMs), style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.weight(1f))
-        Text(formatTime(durationMs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(formatTime(durationMs), style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
-fun TransportRow(
+private fun TransportRow(
     state: PlayerUiState,
+    enabled: Boolean,
     onToggle: () -> Unit,
     onBack: () -> Unit,
     onForward: () -> Unit,
@@ -178,178 +309,53 @@ fun TransportRow(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(if (enabled) 1f else 0.38f),
     ) {
-        LoopMarkerButton("A", isSet = state.loopA != null, onClick = onA)
-        IconButton(onClick = onBack, modifier = Modifier.size(56.dp)) {
-            Icon(Icons.Outlined.Replay5, contentDescription = stringResource(R.string.player_back_5s), modifier = Modifier.size(32.dp))
+        LoopMarkerButton("A", isSet = state.loopA != null, enabled = enabled, onClick = onA)
+        IconButton(onClick = onBack, enabled = enabled, modifier = Modifier.size(56.dp)) {
+            Icon(Icons.Outlined.Replay5, contentDescription = stringResource(R.string.player_back_5s), modifier = Modifier.size(30.dp))
         }
         FilledIconButton(
             onClick = onToggle,
-            modifier = Modifier.size(76.dp),
-            colors = IconButtonDefaults.filledIconButtonColors(containerColor = Palette.Primary, contentColor = Palette.OnPrimary),
+            enabled = enabled,
+            modifier = Modifier.size(56.dp),
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = Palette.Primary, contentColor = Palette.OnPrimary,
+                disabledContainerColor = Palette.Primary, disabledContentColor = Palette.OnPrimary,
+            ),
         ) {
             Icon(
                 if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                 contentDescription = stringResource(if (state.isPlaying) R.string.player_pause else R.string.player_play),
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(32.dp),
             )
         }
-        IconButton(onClick = onForward, modifier = Modifier.size(56.dp)) {
-            Icon(Icons.Outlined.Forward5, contentDescription = stringResource(R.string.player_forward_5s), modifier = Modifier.size(32.dp))
+        IconButton(onClick = onForward, enabled = enabled, modifier = Modifier.size(56.dp)) {
+            Icon(Icons.Outlined.Forward5, contentDescription = stringResource(R.string.player_forward_5s), modifier = Modifier.size(30.dp))
         }
-        LoopMarkerButton("B", isSet = state.loopB != null, onClick = onB)
+        LoopMarkerButton("B", isSet = state.loopB != null, enabled = enabled, onClick = onB)
     }
 }
 
 @Composable
-private fun LoopMarkerButton(label: String, isSet: Boolean, onClick: () -> Unit) {
+private fun LoopMarkerButton(label: String, isSet: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val color = if (isSet) Palette.Accent else MaterialTheme.colorScheme.onSurfaceVariant
     // Screen readers say what a tap will do: set the marker here, or remove it.
     val description = stringResource(if (isSet) R.string.player_marker_remove else R.string.player_marker_set, label)
     OutlinedIconButton(
         onClick = onClick,
+        enabled = enabled,
         modifier = Modifier
             .size(48.dp)
             .semantics { contentDescription = description },
-        border = androidx.compose.foundation.BorderStroke(1.5.dp, color),
+        border = BorderStroke(1.5.dp, color),
         colors = IconButtonDefaults.outlinedIconButtonColors(
             containerColor = if (isSet) Palette.Accent.copy(alpha = 0.15f) else Color.Transparent,
         ),
     ) {
         Text(label, color = color, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-    }
-}
-
-private val SPEED_PRESETS = listOf(0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 1.0)
-
-/** Speed: big value, −/+ 5 %, a slider for big jumps and presets for common practice tempos. */
-@Composable
-fun SpeedCard(speed: Double, onSpeed: (Double) -> Unit) {
-    ControlCard(
-        title = stringResource(R.string.player_speed),
-        value = stringResource(R.string.player_percent, (speed * 100).roundToInt()),
-        hint = stringResource(
-            when {
-                speed < 1.0 -> R.string.player_speed_slower
-                speed > 1.0 -> R.string.player_speed_faster
-                else -> R.string.player_original
-            },
-        ),
-        onMinus = { onSpeed(stepSpeed(speed, -1)) },
-        onPlus = { onSpeed(stepSpeed(speed, +1)) },
-    ) {
-        Slider(
-            value = speed.toFloat(),
-            onValueChange = { onSpeed(((it * 100).roundToInt() / 100.0)) },
-            valueRange = PlayerEngine.MIN_SPEED.toFloat()..PlayerEngine.MAX_SPEED.toFloat(),
-        )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            SPEED_PRESETS.forEach { p ->
-                FilterChip(
-                    selected = abs(speed - p) < 0.005,
-                    onClick = { onSpeed(p) },
-                    label = { Text(stringResource(R.string.player_percent, (p * 100).roundToInt())) },
-                )
-            }
-        }
-    }
-}
-
-/** Snaps to the next multiple of 5 %, so stepping from 73 % goes to 75 %, not 78 %. */
-private fun stepSpeed(speed: Double, direction: Int): Double {
-    val percent = (speed * 100).roundToInt()
-    val next = if (direction > 0) (percent / 5 + 1) * 5 else ((percent + 4) / 5 - 1) * 5
-    return (next / 100.0).coerceIn(PlayerEngine.MIN_SPEED, PlayerEngine.MAX_SPEED)
-}
-
-/** Transposition in semitones plus a fine tuning in cents (to match a recording that is not at 440 Hz). */
-@Composable
-fun PitchCard(semitones: Int, cents: Int, onPitch: (Int, Int) -> Unit) {
-    ControlCard(
-        title = stringResource(R.string.player_key),
-        value = stringResource(R.string.player_semitones, if (semitones > 0) "+$semitones" else "$semitones"),
-        hint = stringResource(
-            when {
-                semitones == 0 && cents == 0 -> R.string.player_original
-                semitones > 0 -> R.string.player_key_higher
-                semitones < 0 -> R.string.player_key_lower
-                else -> R.string.player_fine_only
-            },
-        ),
-        onMinus = { onPitch(semitones - 1, cents) },
-        onPlus = { onPitch(semitones + 1, cents) },
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.player_fine_tuning),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                pluralStringResource(R.plurals.player_cents, abs(cents), if (cents > 0) "+$cents" else "$cents"),
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.Medium,
-            )
-        }
-        Slider(
-            value = cents.toFloat(),
-            onValueChange = { onPitch(semitones, it.roundToInt()) },
-            valueRange = -50f..50f,
-            steps = 19,
-        )
-        if (semitones != 0 || cents != 0) {
-            TextButton(onClick = { onPitch(0, 0) }) { Text(stringResource(R.string.player_reset_original)) }
-        }
-    }
-}
-
-@Composable
-private fun ControlCard(
-    title: String,
-    value: String,
-    hint: String,
-    onMinus: () -> Unit,
-    onPlus: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                RoundStepButton(Icons.Outlined.Remove, stringResource(R.string.player_decrease, title), onMinus)
-                Text(
-                    value,
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Light,
-                    modifier = Modifier.width(96.dp),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
-                RoundStepButton(Icons.Outlined.Add, stringResource(R.string.player_increase, title), onPlus)
-            }
-            Spacer(Modifier.height(4.dp))
-            content()
-        }
-    }
-}
-
-@Composable
-private fun RoundStepButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(44.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape),
-    ) {
-        IconButton(onClick = onClick) { Icon(icon, contentDescription = description) }
     }
 }

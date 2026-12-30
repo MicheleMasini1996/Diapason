@@ -22,6 +22,7 @@ import it.michele.diapason.library.LibraryRepository
 import it.michele.diapason.library.Folder
 import it.michele.diapason.library.day
 import it.michele.diapason.library.recentFirst
+import it.michele.diapason.library.versionIndex
 import it.michele.diapason.library.versionsOf
 import it.michele.diapason.library.TrimRange
 import it.michele.diapason.library.removedParts
@@ -73,6 +74,14 @@ enum class SongFilter(@StringRes val label: Int) {
 
 enum class LibrarySection { SONGS, FOLDERS }
 
+/** The parts of a song's page, one at a time above the player. */
+enum class SongTab(@StringRes val label: Int) {
+    LISTEN(R.string.song_tab_listen),
+    VOICES(R.string.song_tab_voices),
+    RECORD(R.string.song_tab_record),
+    TEXT(R.string.song_tab_text),
+}
+
 data class ImportProgress(val done: Int, val total: Int, val failed: Int)
 
 /** A short notice at the bottom of the screen, optionally with a button. */
@@ -105,6 +114,10 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
 
     /** The song whose page is open (null = a list is shown). */
     val openSongId: StateFlow<String?> = saved.getStateFlow(KEY_OPEN, null)
+    /** The part of the song's page in view: kept while the user is elsewhere (a PDF, another tab of the app). */
+    val songTab: StateFlow<SongTab> = saved.getStateFlow(KEY_SONG_TAB, SongTab.LISTEN)
+    /** The take whose card is open on the song's page. */
+    val openTakeId: StateFlow<String?> = saved.getStateFlow(KEY_TAKE, null)
     /** The folder whose page is open. */
     val folderId: StateFlow<String?> = saved.getStateFlow(KEY_FOLDER, null)
     val section: StateFlow<LibrarySection> = saved.getStateFlow(KEY_SECTION, LibrarySection.SONGS)
@@ -280,12 +293,19 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
      * The audio files of [songs], as they sound in the app (parts skipped by a soft cut are left
      * out), named after the songs, handed to [onReady] for the share sheet.
      */
-    fun prepareSongsToSend(songs: List<Song>, onReady: (List<File>) -> Unit) {
-        if (songs.isEmpty()) return
+    fun prepareSongsToSend(songs: List<Song>, onReady: (List<File>) -> Unit) =
+        prepareToSend(songs.map { OutgoingAudio(repository.songFile(it), it.title, it.removedParts(), it.durationMs) }, onReady)
+
+    /** The same for a take sung on [song]: "Song - Presa 1". */
+    fun prepareTakeToSend(song: Song, take: Take, onReady: (List<File>) -> Unit) =
+        prepareToSend(listOf(OutgoingAudio(repository.takeFile(take), "${song.title} - ${take.label}", take.removedParts(), take.durationMs)), onReady)
+
+    private fun prepareToSend(items: List<OutgoingAudio>, onReady: (List<File>) -> Unit) {
+        if (items.isEmpty()) return
         viewModelScope.launch {
             _preparingAudio.value = true
             try {
-                onReady(prepareAudio(getApplication(), songs.map { OutgoingAudio(repository.songFile(it), it.title, it.removedParts(), it.durationMs) }))
+                onReady(prepareAudio(getApplication(), items))
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 _message.value = LibraryMessage(text(R.string.share_failed))
@@ -297,9 +317,46 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
 
     // --- songs ---
 
+    /** Opens [song]'s page at its first part. */
     fun openSong(song: Song) {
+        setSongTab(SongTab.LISTEN)
+        openTake(null)
+        showSong(song)
+    }
+
+    /** Shows [song]'s page at the part last in view: back from the small player, or another version of the song. */
+    fun showSong(song: Song) {
+        // One song is loaded at a time: a take being sung over another one ends here, and is kept.
+        if (takes.state.value.let { it.isRecording && it.recordingSongId != song.id }) takes.stopRecording()
         engine.open(song)
         saved[KEY_OPEN] = song.id
+    }
+
+    /** Opens the page of [song] where its takes are, with the card of [takeId] open. */
+    fun openTakeOf(song: Song, takeId: String?) {
+        showSong(song)
+        setSongTab(SongTab.RECORD)
+        openTake(takeId)
+    }
+
+    fun setSongTab(tab: SongTab) {
+        saved[KEY_SONG_TAB] = tab
+    }
+
+    /** Opens the card of a take on the song's page (null: closes it). */
+    fun openTake(id: String?) {
+        saved[KEY_TAKE] = id
+        _takeToShow.value = id
+    }
+
+    // Also the one that was open when Android closed the app: the page starts from its top again.
+    private val _takeToShow = MutableStateFlow(saved.get<String>(KEY_TAKE))
+
+    /** The take just opened, until its card has been brought into view (among many it may be far down). */
+    val takeToShow: StateFlow<String?> = _takeToShow.asStateFlow()
+
+    fun takeShown() {
+        _takeToShow.value = null
     }
 
     fun closeSong() {
@@ -504,11 +561,8 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
         }
     }
 
-    fun saveNotes(song: Song, notes: String) {
-        viewModelScope.launch {
-            repository.updateSong(song.id) { it.copy(notes = notes) }
-        }
-    }
+    /** Saves the notes written on the page of a song: on [ownerId], see [Library.notesOwner]. */
+    fun saveNotes(ownerId: String, notes: String) = repository.updateSongAsync(ownerId) { it.copy(notes = notes) }
 
     // --- folders ---
 
@@ -540,9 +594,17 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
         }
     }
 
+    /** Puts [song] in these folders and takes it out of the others; a folder holds it through any of its versions. */
     fun setSongFolders(song: Song, folderIds: Set<String>) {
         viewModelScope.launch {
-            library.value.folders.forEach { f -> repository.setSongInFolder(f.id, song.id, f.id in folderIds) }
+            val lib = library.value
+            lib.folders.forEach { f ->
+                val place = lib.versionIndex(f, song)
+                when {
+                    place < 0 && f.id in folderIds -> repository.setSongInFolder(f.id, song.id, true)
+                    place >= 0 && f.id !in folderIds -> repository.setSongInFolder(f.id, f.songIds[place], false)
+                }
+            }
         }
     }
 
@@ -843,6 +905,8 @@ class LibraryViewModel(app: Application, private val saved: SavedStateHandle) : 
 
     private companion object {
         const val KEY_OPEN = "open_song"
+        const val KEY_SONG_TAB = "song_tab"
+        const val KEY_TAKE = "open_take"
         const val KEY_DOCUMENT = "open_document"
         const val KEY_FOLDER = "folder"
         const val KEY_SORT = "sort"

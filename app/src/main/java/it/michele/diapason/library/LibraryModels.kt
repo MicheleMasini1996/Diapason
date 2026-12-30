@@ -60,6 +60,14 @@ data class Library(
     fun documentsFor(song: Song): List<SongDocument> =
         (song.documents + documentsFor(song.title)).distinctBy { it.id }.sortedBy { it.addedAt }
 
+    /**
+     * The version whose notes are shown with [song] and change when they are edited there: itself,
+     * or, while it has none, the newest version that has some. So notes written on one version are
+     * found on the others too, and where two versions have their own, each keeps them.
+     */
+    fun notesOwner(song: Song): Song =
+        if (song.notes.isNotBlank()) song else versionsOf(song).firstOrNull { it.notes.isNotBlank() } ?: song
+
     /** The song a document was added to. */
     fun ownerOf(documentId: String): Song? = songs.firstOrNull { s -> s.documents.any { it.id == documentId } }
 }
@@ -94,7 +102,10 @@ data class Song(
     val takes: List<Take> = emptyList(),
     /** Voice and base separated by the AI model (4-channel file), if done. */
     val stemsFileName: String? = null,
-    /** Mixer volumes (0..1): all the voices heard together, and the base (the whole song when not separated). */
+    /**
+     * Mixer volumes (0..1): the voices, 0 while only the base is heard (see [ownVoiceVolumes]),
+     * and the base (the whole song when not separated).
+     */
     val voiceVolume: Float = 1f,
     val baseVolume: Float = 1f,
     /**
@@ -102,7 +113,7 @@ data class Song(
      * separated voice) and takes by id. Several together build up a harmony.
      */
     val voices: List<String> = listOf(ORIGINAL_VOICE),
-    /** Each voice's own volume (0..1) against the others, by [voices] id; missing = full. */
+    /** Each voice's own volume (0..1), by [voices] id; missing = full. */
     val voiceBalance: Map<String, Float> = emptyMap(),
     /** Before version 1.6: the one take heard instead of the original voice (read into [voices]). */
     val voiceTakeId: String? = null,
@@ -121,6 +132,17 @@ data class Song(
     val documents: List<SongDocument> = emptyList(),
 ) : Cuttable {
     val pitchScale: Double get() = pitchScale(semitones, cents)
+
+    /**
+     * Each voice's own volume. Before version 2.9 one more volume moved all the voices together:
+     * it goes into theirs, so an older song sounds as it was left.
+     */
+    val ownVoiceVolumes: Map<String, Float>
+        get() = if (voiceVolume <= 0f || voiceVolume >= 1f) {
+            voiceBalance
+        } else {
+            (listOf(ORIGINAL_VOICE) + takes.map { it.id }).associateWith { (voiceBalance[it] ?: 1f) * voiceVolume }
+        }
 
     /**
      * When the user last did something with the song: played it or added it. A song just imported
@@ -156,6 +178,18 @@ data class SavedLoop(
     val startMs: Long,
     val endMs: Long,
 )
+
+/**
+ * The name proposed for one more take or loop besides those called [taken]: "Take 4" after three of
+ * them. After a deletion the count alone would repeat a name already there: then the next one free.
+ */
+inline fun nextName(taken: List<String>, named: (Int) -> String): String {
+    var number = taken.size + 1
+    while (true) {
+        val name = named(number++)
+        if (name !in taken) return name
+    }
+}
 
 /** A recording of the user, optionally made while the song was playing. */
 @Serializable
